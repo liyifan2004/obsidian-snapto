@@ -517,8 +517,9 @@ modifier along.
 - `Ctrl+2` opens the result in a new tab, matching the stock quick switcher.
   Verified on 1.15.1: leaf count goes from 1 to 2 instead of staying at 1.
 - `commit` and `setSelectedIndex` take an optional source event. Callers that
-  have none (auto match acting on its own) pass nothing and produce an event
-  with no modifiers, which is the correct request for "just open it".
+  have none produce an event with no modifiers, which is the request for
+  "replace the current leaf"; auto confirm does not use that path — it calls
+  `commitInNewTab` (decision 0024).
 - The `SearchContext` interface changed with it, because the event is part of
   the contract rather than an implementation detail.
 
@@ -699,3 +700,83 @@ ranking.
   in different folders is the normal case in a vault. The scores decide only
   under `first` and `last`, which are documented as taking the strongest and
   the weakest match.
+
+
+---
+
+## 0024. Auto confirm opens a new tab and announces itself
+
+**Date:** 2026-12-31 · **Status:** accepted
+
+### Context
+
+With `autoMatchAction: "confirm"`, auto match called `commit(index)` without a
+key event. The synthetic event therefore carried no modifier flags, and the
+host's `isModEvent` read that as "replace the current leaf". Auto confirm was
+the one path that could replace the note the user was reading, it acted without
+a key press, and nothing told the user it had happened: `debug` is off by
+default, so the only trace was a log line that never printed.
+
+### Decision
+
+Auto confirm calls `commitInNewTab(index)`: the same host call, with a
+synthetic key event whose Mod flag is set on both platforms, so the host opens
+the result in a new tab and leaves the current note where it is. After the
+commit, the plugin shows a Notice naming the result that was opened. A setting,
+`notifyAutoConfirm` (default on), turns that notice off.
+
+### Rationale
+
+Auto confirm acts on the user's behalf, not on a key the user pressed. An
+action that replaces their current note without a key press is the worst
+failure this plugin can have; opening a tab is reversible and leaves their
+place intact. The notice is the attribution: the user should always be able to
+tell which program opened that tab and where to turn the behaviour off.
+
+### Consequences
+
+- The confirm gate (exact/normalized only, decision 0004) and the tie policy
+  still apply; only the destination changes.
+- The notice is separate from the `debug` setting so a user who wants the
+  feature without the message can keep confirming.
+- `commit` with no source still means "replace the current leaf"; nothing in
+  the plugin calls it that way any more.
+
+---
+
+## 0025. Shift is part of the default shortcut
+
+**Date:** 2026-12-31 · **Status:** accepted
+
+### Context
+
+The number shortcuts were registered on `Mod` (`Cmd` on macOS, `Ctrl`
+elsewhere). A search list's keymap scope sits on top of the keymap stack, so
+while any suggestion list was open, `Mod+1..9` selected a result instead of
+running Obsidian's own "Switch to tab N". The behaviour changed silently for
+one of the most reflexively used shortcuts in the app.
+
+### Decision
+
+Register the shortcuts on `[modifier, "Shift"]` by default: `Mod+Shift+1-9`.
+`requireShift` (default on) removes the Shift token when turned off, restoring
+`Mod+1-9`. Bare digits are never registered — typing a digit in a search box
+must keep typing it. The badge reveal follows the same chord: the digits
+appear only while every modifier of the registered chord is held.
+
+### Rationale
+
+Raising the chord leaves the native shortcut alone and costs one extra key.
+The alternative — a different modifier such as Alt — conflicts with platform
+and layout behaviour (Alt is unreliable on Windows). A digit with no modifier
+would intercept ordinary typing in the search input, so it is not offered at
+all.
+
+### Consequences
+
+- `Mod+1..9` keeps its native meaning while a search list is open.
+- Users who want the old chord can turn `Require Shift` off; the README and
+  the setting description state that it then overrides tab switching.
+- `ModifierTracker` holds a set of keys and lights the body class only while
+  the whole chord is down. A surface that opens while the chord is held
+  still lights up.

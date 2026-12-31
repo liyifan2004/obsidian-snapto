@@ -17,11 +17,12 @@ Suggestion dialogs opened by other plugins go through the same code path, but no
 
 ## What it does
 
-**Number shortcuts.** Press `Ctrl` (or `Cmd` on macOS) with `1`-`9` to choose that result. The keys only answer while a suggestion list is open, so `Ctrl+1` keeps its normal meaning in a note.
+**Number shortcuts.** Press `Ctrl+Shift` (or `Cmd+Shift` on macOS) with `1`-`9` to choose that result. Shift is part of the default chord on purpose: `Ctrl+1` / `Cmd+1` stays Obsidian's own "Switch to tab 1-9", and SnapTo only answers while a suggestion list is open, so the shortcut keeps its normal meaning in a note. If you prefer `Mod+1-9`, turn **Require Shift** off in settings; those keys then select results instead of switching tabs while a list is open. Bare digits are never bound, so typing a number in a search box still types it.
 
 **Auto match.** When the list stops changing for a second, SnapTo compares the query with the rows and moves the highlight onto the best match. Two things are deliberate:
 
 - Moving the highlight is all it does by default. Confirming a selection is an opt-in, and even then it only happens on an exact or normalized match. Typing `note` will not open `notebook.md`.
+- Auto confirm opens the result in a new tab, so the note you are reading stays open, and shows a notice naming the result. Both the confirm action and the notice can be turned off in settings.
 - If more than one row matches equally well, it does nothing. Two files with the same name in different folders is common enough that guessing would make the plugin feel broken.
 
 **Result numbers.** While the modifier is held, the first nine rows show a small digit. The digit is always laid out (just invisible) so rows never shift.
@@ -39,6 +40,7 @@ Two kinds of gap, and they are not the same kind:
 
 - No global search panel support. Its results are blocks in a scrolling pane with no row to select, so it needs a different kind of interaction rather than a shortcut. Deferred to 0.2.
 - No native outline search. Obsidian's outline does have a search box, but it filters the heading tree in place instead of producing a list of results, so there is nothing to number.
+- No coexistence with [Quick Select](https://github.com/itsonlyjames/obsidian-quick-select) on the same key: both bind a modifier plus `1`-`9` to a suggestion list, and only one of them wins. Use one or the other.
 
 The full list of surfaces, environments and how each was verified is in [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
 
@@ -50,20 +52,24 @@ Until the plugin is in the community directory:
 2. Put them in `<vault>/.obsidian/plugins/snapto/`.
 3. Enable **SnapTo** in Settings → Community plugins.
 
-Requires Obsidian 1.5.0 or newer, desktop only. The feature is a modifier plus a digit; there is no touch equivalent, so the plugin is not offered on mobile. Popout windows work.
+Requires Obsidian 1.13.0 or newer, desktop only. The feature is a modifier plus a digit; there is no touch equivalent, so the plugin is not offered on mobile. Popout windows work.
 
 ## Settings
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| Result numbers | digits while the modifier is held | Also switches the number keys on and off. The digits are only drawn when the keys work, so a digit always means something. |
+| Result numbers | digits while the modifier is held | Also switches the number keys on and off. The digits are only drawn when the keys work, so a digit always means something. They appear while the whole shortcut chord is held. |
+| Modifier key | Mod (Cmd / Ctrl) | Alt is unreliable on Windows. |
+| Require Shift for number shortcuts | on | The shortcut is `Mod+Shift+1-9`; turning this off makes it `Mod+1-9`, which overrides Obsidian's "Switch to tab 1-9" while a search list is open. |
 | Auto match | on | Watches the result list, not the input. |
-| When a match is found | highlight only | Confirm selection is limited to exact and normalized matches. |
+| When a match is found | highlight only | Confirm selection opens the item in a new tab and is limited to exact and normalized matches. |
+| Notice when auto confirm opens a result | on | Shows a notice naming the result auto confirm opened. |
 | Idle delay | 1000 ms | Range 200-5000 ms. |
 | Minimum match strength | contains | A floor, not a ladder: `exact` accepts only exact matches, `fuzzy` accepts anything from exact down to fuzzy. |
 | Several equally good matches | do nothing | Or take the strongest / weakest match, or never act. |
-| Modifier key | Mod (Cmd / Ctrl) | Alt is unreliable on Windows. |
 | Scenes | all on | Per-surface switches. Disabled scenes behave exactly like stock Obsidian. |
+| Matching rules | all on | Treat full-width and half-width as equal; ignore letter case; ignore spaces, hyphens, underscores, dots and `·` before comparing. |
+| Debug logging | off | Writes match decisions to the developer console. Nothing leaves your machine. |
 
 `Mod` means Cmd on macOS and Ctrl elsewhere.
 

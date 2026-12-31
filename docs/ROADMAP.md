@@ -1,5 +1,13 @@
 # Roadmap
 
+## Done (0.1.3)
+
+- Default shortcut is `Mod+Shift+1-9`; Obsidian's own "Switch to tab 1-9" is no longer overridden. `Require Shift` can be turned off for `Mod+1-9`.
+- Auto confirm opens results in a new tab and shows a notice naming the result; the notice can be turned off.
+- Settings tab is declarative (`getSettingDefinitions()`) and `minAppVersion` is 1.13.0.
+- Light theme contrast and layout measured in the quick switcher; a `@since` check against `minAppVersion` runs as `npm run check:api` across `src/`.
+- CI runs the full gate on pull requests; releases are published by the tag workflow with a tag/manifest version check and artifact attestation.
+
 ## Done (0.1.2)
 
 - Turning a scene off now stays off: state converges through one idempotent reconcile instead of three branches.
@@ -27,10 +35,8 @@
 ## Next
 
 1. **Popover suggests in the wild.** `AbstractInputSuggest` and friends are wired, but no third-party surface was exercised. Pick two popular plugins that use them and re-run the runtime check.
-2. **Light theme.** Only the dark theme has been looked at. Badges use theme variables only, but contrast has not been measured.
-3. **Command alternatives for users who prefer Obsidian hotkeys.** Nine `select-result-N` commands exist; document a worked example of binding `Alt+1..9`.
-4. **Keyboard navigation of the badge state.** Today arrow keys suppress auto match for 1.2 s. A shorter, configurable value would suit fast typists.
-5. **A `@since` check against `minAppVersion`.** `Plugin.onExternalSettingsChange` is `@since 1.5.7` while `minAppVersion` is `1.5.0`, so the API compatibility table has to be maintained by hand today. A script that compares the `@since` annotations of everything the plugin calls against `minAppVersion` would keep the two honest.
+2. **Command alternatives for users who prefer Obsidian hotkeys.** Nine `select-result-N` commands exist; document a worked example of binding `Alt+1..9`.
+3. **Keyboard navigation of the badge state.** Today arrow keys suppress auto match for 1.2 s. A shorter, configurable value would suit fast typists.
 
 ## Later
 

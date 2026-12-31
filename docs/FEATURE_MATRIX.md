@@ -4,6 +4,8 @@ Every search surface in Obsidian, whether SnapTo supports it, and why.
 
 Verification source is stated per row. "Bundle" means the behaviour was confirmed by reading Obsidian's own `app.js` (from `obsidian.asar`, versions 1.5.12 and 1.13.4). "Runtime" means it was exercised in the app, against 1.15.1. Nothing here is marked supported on the strength of a compile passing.
 
+Logs written before 0.1.3 name `Ctrl+N` as the shortcut; `Mod` alone was the default then. Since 0.1.3 the default chord is `Mod+Shift+N`, so Obsidian's own "Switch to tab 1-9" stays free while a search is open. `scripts/runtime-check.mjs` dispatches that chord.
+
 ## Control levels
 
 | Level | Meaning | Cost of a mistake |

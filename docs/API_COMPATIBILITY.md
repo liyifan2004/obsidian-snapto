@@ -22,8 +22,8 @@ Nothing here is internal; these are safe.
 
 | API | Since | Used for |
 | --- | --- | --- |
-| `Plugin`, `PluginSettingTab`, `Setting` | 0.9.x | Lifecycle and settings |
-| `Setting.setHeading()` | 0.9.16 | Section titles without hand-written `h2` |
+| `Plugin`, `PluginSettingTab` | 0.9.x | Lifecycle and settings |
+| `PluginSettingTab.getSettingDefinitions()` / `getControlValue()` / `setControlValue()` | 1.13.0 | Declarative settings tab |
 | `Scope.register()` | 0.9.x | Binding number keys to a surface |
 | `SuggestModal`, `PopoverSuggest`, `Modal` | 0.9.x | The two classes that are wrapped |
 | `createEl` / `createSpan` / `createDiv` | 0.15.0 | DOM construction |
@@ -31,7 +31,7 @@ Nothing here is internal; these are safe.
 | `moment.locale()` | bundled | Interface language |
 | `activeDocument` | 0.15.0 | Current window's document |
 
-`getLanguage()` (1.8.7+) is deliberately not used: `moment.locale()` covers the same need without raising `minAppVersion`.
+`getLanguage()` (1.8.7+) is not used: `moment.locale()` already answers the same question and the plugin imports `moment` anyway. Both are available at the 1.13.0 floor.
 
 `HTMLElement.instanceOf()` is not used either. It compares against the constructor of the current window, so a node created by a popout reports false — measured on 1.15.1, not assumed. Element checks go through `isElementLike` (shape: `nodeType === 1` plus `querySelectorAll`) instead.
 
@@ -98,9 +98,9 @@ SnapTo does **not** style `.suggestion-item` or any other core class. Badges are
 
 ## Version policy
 
-`minAppVersion` is `1.5.0`, `isDesktopOnly` is `true`. The internal fields above were confirmed by reading 1.5.12 and 1.13.4 and by running 1.15.1.
+`minAppVersion` is `1.13.0`, `isDesktopOnly` is `true`. The internal fields above were confirmed by reading 1.5.12 and 1.13.4 and by running 1.15.1.
 
-One documented API sits above the floor: `Plugin.onExternalSettingsChange` is `@since 1.5.7`. The plugin *implements* it rather than calling it, and the host guards the call with `this.onExternalSettingsChange &&`, so on 1.5.0-1.5.6 the feature is simply absent — settings synced from another device are picked up on the next reload instead of immediately. Nothing breaks.
+The settings tab uses the declarative API (`getSettingDefinitions()`, `getControlValue()`, `setControlValue()`), introduced in 1.13.0; the floor was raised from 1.5.0 to 1.13.0 for it. Nothing else the plugin calls or implements is newer than the floor: `npm run check:api` scans every file under `src/` against `@since` annotations in the installed typings. `Plugin.onExternalSettingsChange` is `@since 1.5.7`, below the floor, so it exists on every version the plugin installs on.
 
 Desktop only is a product decision, not a technical limit: the feature is a modifier plus a digit, which has no mobile equivalent. See decision 0010.
 

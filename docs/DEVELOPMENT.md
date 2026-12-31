@@ -9,11 +9,11 @@ npm run build      # production bundle
 npm run typecheck  # tsc --noEmit
 npm test           # vitest run
 npm run lint       # eslint with eslint-plugin-obsidianmd
-npm run verify     # typecheck + test + lint + build
+npm run verify     # typecheck + test + lint + check:api + build
 npm run sync "<vault path>"
 ```
 
-`verify` is the gate before every commit. `check:public` is the gate before every push — `npm run check:public`. `sync` copies `main.js`, `manifest.json`, `styles.css` into `<vault>/.obsidian/plugins/snapto/`; it never touches `data.json`.
+`verify` is the gate before every commit. `check:public` is the gate before every push — `npm run check:public`. `.github/workflows/ci.yml` runs both on every pull request and every push to `main`; `check:runtime` is never part of CI because it needs a running Obsidian and writes to a vault. `sync` copies `main.js`, `manifest.json`, `styles.css` into `<vault>/.obsidian/plugins/snapto/`; it never touches `data.json`.
 
 `main.js` is not in git — it ships as a release asset.
 
@@ -31,19 +31,21 @@ Creating a repository, changing its visibility, or pushing it for the first time
 
 ## Release
 
-Push a tag and CI does the rest: `.github/workflows/release.yml` runs `npm ci`, then
-`check:public`, then `verify`, and finally `gh release create --draft` with `main.js`,
-`manifest.json` and `styles.css`.
+Push a version tag (for example `0.1.3`) and CI does the rest: `.github/workflows/release.yml`
+runs `npm ci`, refuses the job when the tag does not equal the version in `manifest.json`,
+runs `check:public` and `verify`, attests the build provenance, and creates a **published**
+GitHub release with `main.js`, `manifest.json` and `styles.css`. The community directory
+does not pick up draft releases, so the release is published by the workflow rather than
+left for a person to click.
 
-The release is a **draft**. Publishing it stays a human decision — a tag alone should not
-make a version visible to users.
+Things to be clear about:
 
-Two things to be clear about:
-
+- Tags only trigger the workflow when they look like `MAJOR.MINOR.PATCH`; other tags are
+  ignored.
 - CI runs *after* the push. It stops a release, not a push. The defence against publishing
   internal material is still that the files are not in the repository.
 - The tag must equal the version in `manifest.json`; Obsidian checks that, and a mismatched
-  tag makes the plugin uninstallable.
+  tag makes the plugin uninstallable. The workflow verifies this before it builds anything.
 
 `_internal/_tools/release.ps1` still exists for working offline, but CI is the main path.
 Nothing has to be built or uploaded by hand.
@@ -55,7 +57,8 @@ Nothing has to be built or uploaded by hand.
 | File | Covers |
 | --- | --- |
 | `MatchEngine.test.ts` | Levels, full-width folding, CJK, ties, score order |
-| `Settings.test.ts` | Untrusted `data.json`: missing fields, wrong types, `0`/`false` as real values, clamping |
+| `Settings.test.ts` | Untrusted `data.json`: missing fields, wrong types, `0`/`false` as real values, clamping, the shortcut chord |
+| `SettingsTab.test.ts` | Declarative definitions: headings, group intros, control keys, scene key mapping, delay validation |
 | `SuggestionContext.test.ts` | Row/value alignment, group headers, commit paths, liveness |
 | `SuggestionAttacher.test.ts` | Scene detection, including `{match,item}` and `{type,file}` wrappers |
 | `AutoMatchManager.test.ts` | Highlight vs confirm, the confidence gate, tie policies |
@@ -117,4 +120,6 @@ If a wrapper shape changes, `detectModalScene` misclassifies and the scene toggl
 - Command ids must not repeat the plugin id.
 - Any new API: check its `@since` in `node_modules/obsidian/obsidian.d.ts` against `minAppVersion`.
 
-`npm run lint` surfaces all of the above, plus the Obsidian review rules. One warning is knowingly accepted: `settings-tab/prefer-setting-definitions` — the declarative settings API needs Obsidian 1.13, while `minAppVersion` is 1.5.0.
+`npm run lint` surfaces all of the above, plus the Obsidian review rules. It must finish with
+zero errors and zero warnings. The settings use the declarative `getSettingDefinitions()` API,
+which is available from Obsidian 1.13.0; that is also `minAppVersion`.

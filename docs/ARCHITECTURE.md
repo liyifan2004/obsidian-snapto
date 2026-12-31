@@ -13,13 +13,14 @@ src/
 │   ├── SuggestionContext.ts    one live list: read rows, move highlight, confirm
 │   ├── SearchContextManager.ts registry of live contexts, newest first
 │   ├── MatchEngine.ts          pure: normalize, classify, sort, resolve ties
-│   ├── ShortcutManager.ts      Mod+1..9 on the context's own scope
+│   ├── ShortcutManager.ts      Mod+Shift+1..9 on the context's own scope
 │   ├── AutoMatchManager.ts     per-context debounce + decision
 │   ├── BadgeRenderer.ts        the 1..9 labels
 │   └── ModifierTracker.ts      modifier state across documents, arrow activity
 ├── settings/
 │   ├── DefaultSettings.ts      types + untrusted-input migration
-│   └── SettingsTab.ts          the settings page
+│   ├── SettingControls.ts      control key → settings property read/write
+│   └── SettingsTab.ts          declarative settings page
 ├── i18n/index.ts               en / zh dictionaries
 ├── types/index.ts              vocabulary shared by everything
 └── utils/                      dom.ts, debounce.ts
@@ -59,7 +60,7 @@ Obsidian renders a "press Enter to create <query>" row when nothing matches. It 
 
 ### The key event travels with the choice
 
-`commit(index, source)` passes the originating key event to the host, which reads the modifier flags off it to decide between replacing the current leaf and opening a new tab. See decision 0020.
+`commit(index, source)` passes the originating key event to the host, which reads the modifier flags off it to decide between replacing the current leaf and opening a new tab. See decision 0020. This is the shortcut path: a number key always arrives with the chord's modifiers. Auto confirm has no key event of its own, so it calls `commitInNewTab(index)`, which supplies the Mod flag for it, and then announces the opened title through a Notice (decision 0024).
 
 ### Typing
 
@@ -72,12 +73,14 @@ input event → Obsidian rebuilds the row container
           → AutoMatchManager.evaluate(generation)
               stale generation? → drop
               query empty / item already chosen by hand? → drop
-              matchAll() → resolveConflict() → act (highlight or confirm)
+              matchAll() → resolveConflict() → act (highlight, or confirm in a new tab + notice)
 ```
 
 Watching the list instead of the input is what makes surfaces without an `inputEl` (editor suggests) work at all: they mutate the same kind of container.
 
 ### Pressing a number
+
+The handlers are registered on `[modifier, "Shift"]` by default (decision 0025), so `Mod+1..9` keeps its native "Switch to tab N" meaning.
 
 ```
 window keydown (capture) → Obsidian Keymap → top scope
