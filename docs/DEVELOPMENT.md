@@ -2,6 +2,8 @@
 
 ## Commands
 
+Node.js 22.19.0 or newer is required (the test toolchain — jsdom 31 and undici 8 — needs it); CI runs Node 24.x.
+
 ```bash
 npm install
 npm run dev        # esbuild watch → main.js
