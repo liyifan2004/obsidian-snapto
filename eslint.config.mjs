@@ -13,6 +13,13 @@ export default defineConfig([
     "test/mocks",
   ]),
   ...obsidianmd.configs.recommended,
+  // The plugin is not published yet, so its id can still be corrected.
+  {
+    files: ["manifest.json"],
+    rules: {
+      "obsidianmd/validate-manifest": ["warn", { checkId: true }],
+    },
+  },
   {
     languageOptions: {
       parserOptions: {

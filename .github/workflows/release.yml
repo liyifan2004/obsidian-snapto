@@ -1,14 +1,18 @@
 name: Release
 
-# A tag creates a draft release with the three files Obsidian needs. Publishing
-# the draft is a human decision; nothing here makes a version visible.
+# A tag creates a published release with the three files Obsidian needs.
+# The tag has to equal manifest.json's version: Obsidian rejects a release
+# whose tag and manifest disagree, and the check below stops the job before
+# any asset is uploaded.
 on:
   push:
     tags:
-      - "*"
+      - "[0-9]+.[0-9]+.[0-9]+"
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -23,6 +27,15 @@ jobs:
 
       - run: npm ci
 
+      - name: Tag must match manifest version
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          manifest=$(node --input-type=commonjs -p "require('./manifest.json').version")
+          if [ "$tag" != "$manifest" ]; then
+            echo "tag $tag does not match manifest.json version $manifest" >&2
+            exit 1
+          fi
+
       # Runs before the build so a tag carrying internal material produces no
       # release at all. It cannot stop the push - that already happened - and it
       # does not need to: the real defence is that internal documents live
@@ -32,12 +45,19 @@ jobs:
 
       - run: npm run verify
 
-      - name: Create draft release
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Create release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${GITHUB_REF#refs/tags/}"
           gh release create "$tag" \
             --title="$tag" \
-            --draft \
             main.js manifest.json styles.css
