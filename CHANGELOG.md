@@ -2,7 +2,7 @@
 
 All notable changes are recorded here. The format follows Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## [0.1.3] - 2026-12-31
 
 Ten defects found by running the plugin in a real Obsidian 1.15.1 instance
 and by an independent audit of the code against its own documentation. All of
@@ -42,6 +42,24 @@ it; every fix has a test that fails when the fix is reverted.
   values by position, so "Alpha" was read off the decoration row's text. Rows
   are now matched to values by their text; a value with no matching row gets
   none rather than a wrong one.
+- **Auto confirm could replace the note the user was reading, silently.** It
+  acted without a key event, so the host read "no modifier" and replaced the
+  current leaf; nothing told the user what happened. Auto confirm now opens the
+  result in a new tab and shows a notice naming it (`notifyAutoConfirm`, on by
+  default).
+- **The default shortcut overrode Obsidian's "Switch to tab 1-9".** The number
+  keys were bound to `Mod+1..9`, so any open search list took that shortcut
+  over. The default chord is now `Mod+Shift+1-9`; `Require Shift` can be turned
+  off for the old chord. Bare digits are never bound.
+- **The badge digit was read by screen readers as part of the row title.**
+  Badges are for keyboard users; they now carry `aria-hidden="true"`.
+- **The English "Fuzzy" label described a different algorithm** ("token order
+  ignored") from the subsequence matcher that runs. It now reads "characters
+  in order, gaps allowed".
+- **The "Ignore letter case" switch had no description**, while its two
+  neighbours did. It now says what it does.
+- **`Match current results now` was silent when nothing matched**, while its
+  other failure path showed a notice. Both now report to the user.
 
 ### Changed
 
@@ -58,17 +76,31 @@ it; every fix has a test that fails when the fix is reverted.
   which affects every match level, and the conflict policies take the
   strongest or the weakest match rather than "the first" or "the last
   result".
+- **The settings tab is declarative** (`getSettingDefinitions()`), and
+  `minAppVersion` is now 1.13.0. The first heading is "Behavior" instead of
+  the plugin name, the three written-but-unused group intros are shown, the
+  idle delay validates its range inline, and the two `this.display()` calls
+  that dropped keyboard focus are gone.
+- **Release and CI.** A new `ci.yml` runs `check:public` and `verify` on every
+  pull request and push to `main`. `release.yml` now publishes the release
+  (drafts are invisible to the community directory), refuses tags that do not
+  equal `manifest.version`, and attests build provenance for the release
+  assets.
+- `eslint-plugin-obsidianmd` is 0.6.0 and the Obsidian typings are 1.16.0;
+  lint is clean with zero warnings. `check:api` now scans every file under
+  `src/` instead of only `main.ts`.
 - The README separates what is technically out of reach from what is not
   built yet, and describes the match strength as a floor rather than a
   ladder.
 - `scripts/check-api-since.mjs` compares the `@since` annotation of every
-  documented API the plugin uses against `minAppVersion`. It found
-  `Plugin.onExternalSettingsChange`, which is `@since 1.5.7` while the floor
-  is `1.5.0`; the gap is now recorded in the compatibility table.
+  documented API the plugin uses against `minAppVersion`; it now reads every
+  file under `src/` rather than only `main.ts`. With the floor at 1.13.0 no
+  used API is newer than it.
 
 ### Tests
 
-- 132 → 172.
+- 132 → 172 for the fixes above, then 172 → 191 for the settings tab, the
+  shortcut chord, the auto-confirm new-tab path and its notice.
 - Three behaviours that users can feel had no test guarding them and now
   have one: the manual-navigation back-off, the weight that decides which of
   two equally-matching rows wins, and whether the number key is swallowed

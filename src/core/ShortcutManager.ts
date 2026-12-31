@@ -13,6 +13,13 @@ interface ScopeLike {
 export interface ShortcutOptions {
   enabled: boolean;
   modifier: ModifierKey;
+  /**
+   * Whether Shift is part of the chord.
+   *
+   * On by default: Mod+1-9 is Obsidian's own "switch to tab N", so the plugin
+   * raises the chord instead of taking a shortcut users press by reflex.
+   */
+  requireShift: boolean;
   /** Highest row number reachable, i.e. 1..maxIndex. */
   maxIndex: number;
   /**
@@ -47,7 +54,7 @@ export class ShortcutManager {
     const scope = context.scope as ScopeLike | null;
     if (!scope || typeof scope.register !== "function") return;
 
-    const signature = `${options.enabled}|${options.modifier}|${options.maxIndex}|${options.scene}`;
+    const signature = `${options.enabled}|${options.modifier}|${options.requireShift}|${options.maxIndex}|${options.scene}`;
     const existing = this.registrations.get(context.id);
     if (existing?.signature === signature) return;
 
@@ -58,10 +65,11 @@ export class ShortcutManager {
       return;
     }
 
+    const modifiers = options.requireShift ? [options.modifier, "Shift"] : [options.modifier];
     const handlers: unknown[] = [];
     for (let number = 1; number <= options.maxIndex; number += 1) {
       const index = number - 1;
-      const handler = scope.register([options.modifier], String(number), (evt: KeyboardEvent) => {
+      const handler = scope.register(modifiers, String(number), (evt: KeyboardEvent) => {
         if (evt.isComposing) return;
         return this.onNumberKey(context, index, evt);
       });

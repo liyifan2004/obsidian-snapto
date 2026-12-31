@@ -57,7 +57,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     expect(scope.handlers).toHaveLength(9);
     expect(scope.handlers.map((handler) => handler.key)).toEqual([
@@ -71,7 +71,8 @@ describe("ShortcutManager", () => {
       "8",
       "9",
     ]);
-    expect(scope.handlers[0]?.modifiers).toEqual(["Mod"]);
+    // Shift is part of the default chord, so Mod+1-9 keeps switching tabs.
+    expect(scope.handlers[0]?.modifiers).toEqual(["Mod", "Shift"]);
   });
 
   it("commits the candidate's real index, not the row position", () => {
@@ -80,7 +81,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     scope.handlers[2]?.run(keyEvent());
     expect(commit).toHaveBeenCalledWith(3, expect.anything());
@@ -92,7 +93,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     const event = keyEvent();
     scope.handlers[2]?.run(event);
@@ -107,7 +108,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     const result = scope.handlers[5]?.run(keyEvent());
     expect(result).toBeUndefined();
@@ -120,7 +121,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     // Obsidian only calls `preventDefault` when a handler returns exactly
     // `false`. Anything else lets the default action run as well — so
@@ -137,7 +138,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     scope.handlers[0]?.run({ isComposing: true } as KeyboardEvent);
     expect(commit).not.toHaveBeenCalled();
@@ -149,7 +150,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     scope.handlers[0]?.run(keyEvent());
     expect(commit).not.toHaveBeenCalled();
@@ -161,7 +162,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: false, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: false, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     expect(scope.handlers).toHaveLength(0);
     expect(manager.count()).toBe(0);
@@ -173,11 +174,37 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
-    manager.sync(context, { enabled: true, modifier: "Alt", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Alt", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
 
     expect(scope.handlers).toHaveLength(9);
-    expect(scope.handlers[0]?.modifiers).toEqual(["Alt"]);
+    expect(scope.handlers[0]?.modifiers).toEqual(["Alt", "Shift"]);
+    expect(manager.count()).toBe(1);
+  });
+
+  it("registers the modifier alone when Shift is not required", () => {
+    const scope = fakeScope();
+    const { context } = fakeContext(candidates);
+    (context as unknown as { scope: unknown }).scope = scope;
+
+    const manager = new ShortcutManager();
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: false, maxIndex: 9, scene: "quick-switcher" });
+
+    expect(scope.handlers).toHaveLength(9);
+    expect(scope.handlers[0]?.modifiers).toEqual(["Mod"]);
+  });
+
+  it("re-registers when the Shift requirement changes", () => {
+    const scope = fakeScope();
+    const { context } = fakeContext(candidates);
+    (context as unknown as { scope: unknown }).scope = scope;
+
+    const manager = new ShortcutManager();
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: false, maxIndex: 9, scene: "quick-switcher" });
+
+    expect(scope.handlers).toHaveLength(9);
+    expect(scope.handlers[0]?.modifiers).toEqual(["Mod"]);
     expect(manager.count()).toBe(1);
   });
 
@@ -186,7 +213,7 @@ describe("ShortcutManager", () => {
     const manager = new ShortcutManager();
 
     expect(() =>
-      manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" }),
+      manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" }),
     ).not.toThrow();
     expect(manager.count()).toBe(0);
   });
@@ -197,7 +224,7 @@ describe("ShortcutManager", () => {
     (context as unknown as { scope: unknown }).scope = scope;
 
     const manager = new ShortcutManager();
-    manager.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "quick-switcher" });
+    manager.sync(context, { enabled: true, modifier: "Mod", requireShift: true, maxIndex: 9, scene: "quick-switcher" });
     manager.clear();
 
     expect(scope.handlers).toHaveLength(0);

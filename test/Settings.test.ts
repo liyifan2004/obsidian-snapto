@@ -5,6 +5,7 @@ import {
   DELAY_MIN_MS,
   SCENE_IDS,
   normalizeSettings,
+  shortcutModifiers,
 } from "../src/settings/DefaultSettings";
 
 describe("normalizeSettings", () => {
@@ -96,6 +97,23 @@ describe("normalizeSettings", () => {
     expect(settings.scenes["quick-switcher"].enabled).toBe(false);
     expect(settings.scenes["command-palette"].enabled).toBe(true);
     expect(Object.keys(settings.scenes).sort()).toEqual([...SCENE_IDS].sort());
+  });
+
+  it("requires Shift and shows the auto-confirm notice by default", () => {
+    const settings = normalizeSettings(null);
+    expect(settings.requireShift).toBe(true);
+    expect(settings.notifyAutoConfirm).toBe(true);
+  });
+
+  it("keeps an explicit shift or notice choice from an older file", () => {
+    const settings = normalizeSettings({ requireShift: false, notifyAutoConfirm: false });
+    expect(settings.requireShift).toBe(false);
+    expect(settings.notifyAutoConfirm).toBe(false);
+  });
+
+  it("builds the shortcut chord from the modifier and the Shift flag", () => {
+    expect(shortcutModifiers({ modifier: "Mod", requireShift: true })).toEqual(["Mod", "Shift"]);
+    expect(shortcutModifiers({ modifier: "Alt", requireShift: false })).toEqual(["Alt"]);
   });
 
   it("survives a scenes object of the wrong shape", () => {

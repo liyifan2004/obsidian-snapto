@@ -6,7 +6,7 @@ import type { ShortcutManager } from "../src/core/ShortcutManager";
 import type { SurfaceBinder } from "../src/core/SurfaceBinder";
 import type { SnapToSettings } from "../src/settings/DefaultSettings";
 import type { SuggestionListLike } from "../src/core/SuggestionContext";
-import { SuggestModal } from "./mocks/obsidian";
+import { Notice, SuggestModal } from "./mocks/obsidian";
 
 /**
  * Orchestration tests: the real plugin class, the real managers, a fake host.
@@ -128,6 +128,7 @@ afterEach(() => {
   active?.onunload();
   active = null;
   document.body.textContent = "";
+  Notice.messages.length = 0;
 });
 
 describe("plugin orchestration", () => {
@@ -388,7 +389,11 @@ describe("plugin orchestration", () => {
     expect(badges).toHaveLength(selectable.length);
     for (let i = 0; i < selectable.length; i += 1) {
       const row = selectable[i]?.row;
-      expect(row?.querySelector(".snapto-index")?.textContent).toBe(String(i + 1));
+      const badge = row?.querySelector(".snapto-index");
+      expect(badge?.textContent).toBe(String(i + 1));
+      // The digit mirrors a keyboard shortcut; a screen reader must not read
+      // it as part of the row title.
+      expect(badge?.getAttribute("aria-hidden")).toBe("true");
     }
 
     // And the candidate at the same position is the one the badge names.
@@ -516,7 +521,7 @@ describe("plugin orchestration", () => {
     const host = makeHost(["Alpha"]);
     host.modal.open();
 
-    expect(host.scope.handlers[0]?.modifiers).toEqual(["Mod"]);
+    expect(host.scope.handlers[0]?.modifiers).toEqual(["Mod", "Shift"]);
 
     plugin.settings.modifier = "Alt";
     await plugin.saveSettings();
@@ -527,7 +532,74 @@ describe("plugin orchestration", () => {
     await hook.onExternalSettingsChange?.();
 
     expect(internals.settings.modifier).toBe("Alt");
-    expect(host.scope.handlers[0]?.modifiers).toEqual(["Alt"]);
+    expect(host.scope.handlers[0]?.modifiers).toEqual(["Alt", "Shift"]);
+  });
+
+  it("registers the modifier alone when Shift is not required", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    internals.settings.requireShift = false;
+    const host = makeHost(["Alpha"]);
+    host.modal.open();
+
+    expect(host.scope.handlers[0]?.modifiers).toEqual(["Mod"]);
+  });
+
+  it("auto confirm opens a new tab and announces which result it opened", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    internals.settings.autoMatchAction = "confirm";
+    const host = makeHost(["Alpha"]);
+    host.modal.open();
+
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Alpha";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(true);
+
+    // The synthetic event carries the Mod flag, so the host opens a new tab
+    // instead of replacing the note the user is reading.
+    const useSelected = host.list.useSelectedItem as unknown as {
+      mock: { calls: Array<[KeyboardEvent]> };
+    };
+    const event = useSelected.mock.calls[0]?.[0];
+    expect(event?.metaKey || event?.ctrlKey).toBe(true);
+    expect(Notice.messages.some((message) => message.includes("Alpha"))).toBe(true);
+  });
+
+  it("stays silent when the auto-confirm notice is switched off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    internals.settings.autoMatchAction = "confirm";
+    internals.settings.notifyAutoConfirm = false;
+    const host = makeHost(["Alpha"]);
+    host.modal.open();
+
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Alpha";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(true);
+    expect(Notice.messages).toHaveLength(0);
+  });
+
+  it("says so when match-now finds nothing to apply", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Alpha"]);
+    host.modal.open();
+
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "zzz";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    command(internals, "match-now").callback?.();
+
+    expect(Notice.messages).toHaveLength(1);
+    expect(Notice.messages[0]).toContain("No result");
   });
 
   it("reloads settings changed outside the app", async () => {

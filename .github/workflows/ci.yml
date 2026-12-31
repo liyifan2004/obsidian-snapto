@@ -1,0 +1,33 @@
+name: CI
+
+# Every pull request and every push to main runs the same gate a release
+# tag does: typecheck, tests, lint, the API floor check and the production
+# build. check:runtime needs a running Obsidian and writes to a vault, so it
+# is never part of CI.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Refuse to publish internal material
+        run: npm run check:public
+
+      - name: Verify (typecheck, test, lint, check:api, build)
+        run: npm run verify

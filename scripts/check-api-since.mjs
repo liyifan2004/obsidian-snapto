@@ -5,26 +5,24 @@
  *
  *   node scripts/check-api-since.mjs
  *
- * The problem this exists for: `manifest.json` says `minAppVersion: 1.5.0`,
- * and `Plugin.onExternalSettingsChange` is `@since 1.5.7`. Nothing in the
- * build noticed, because the plugin *implements* that method rather than
- * calling it — the host guards the call — so the feature is quietly missing
- * on the versions between the two.
+ * The problem this exists for: an API can be newer than the version the
+ * manifest promises. Nothing in the build notices when the plugin *implements*
+ * or calls one, so the feature is quietly missing on the versions between the
+ * floor and the API's `@since`.
  *
  * The check is deliberately narrow. It cannot see every API a plugin uses;
  * it sees the ones `obsidian.d.ts` annotates with `@since`, and it only
  * complains when the plugin *calls* or *implements* one that arrived after
- * `minAppVersion`.
+ * `minAppVersion` across every file under `src/`.
  *
  * An API that is newer than the floor is not automatically wrong — the
  * plugin may guard the call, or the method may be optional. What cannot be
  * right is an unrecorded one: the compatibility table then claims a
  * guarantee the code does not make.
  *
- * Run it before pushing. It is wired to `prepublishOnly` through
- * `check:public`? No — it is its own command, and `verify` runs it.
+ * Run it before pushing: `verify` runs it, and CI runs `verify`.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -87,7 +85,10 @@ function collectSinceAnnotations(typings) {
  * override is dead code before that.
  */
 function collectUsedApi() {
-  const sources = ["src/main.ts"];
+  const sources = readdirSync(join(ROOT, "src"), { recursive: true })
+    .map((entry) => String(entry))
+    .filter((entry) => entry.endsWith(".ts"))
+    .map((entry) => join("src", entry));
   const used = new Set();
 
   for (const file of sources) {
@@ -110,10 +111,7 @@ function collectUsedApi() {
  * Each entry has to say *why* it is safe, so the list is a decision record
  * rather than a suppression pile. An entry without a reason is not accepted.
  */
-const RECORDED_GAPS = {
-  "onExternalSettingsChange":
-    "Implemented, not called: the host guards the call with `this.onExternalSettingsChange &&`, so on 1.5.0-1.5.6 the feature is absent and nothing breaks. Recorded in docs/API_COMPATIBILITY.md.",
-};
+const RECORDED_GAPS = {};
 
 const manifest = readManifest();
 const floor = manifest.minAppVersion;

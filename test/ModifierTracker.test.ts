@@ -25,6 +25,21 @@ function keyDown(key: string): KeyboardEvent {
   return new KeyboardEvent("keydown", { key });
 }
 
+function keyUp(key: string): KeyboardEvent {
+  return new KeyboardEvent("keyup", { key });
+}
+
+/** The default chord on a non-mac test platform: Mod is Control, plus Shift. */
+function holdChord(): void {
+  window.dispatchEvent(keyDown("Control"));
+  window.dispatchEvent(keyDown("Shift"));
+}
+
+function releaseChord(): void {
+  window.dispatchEvent(keyUp("Shift"));
+  window.dispatchEvent(keyUp("Control"));
+}
+
 describe("ModifierTracker", () => {
   beforeEach(() => {
     document.body.className = "";
@@ -44,11 +59,14 @@ describe("ModifierTracker", () => {
     tracker.stop();
   });
 
-  it("marks the body while the modifier is held", () => {
+  it("marks the body only while the whole chord is held", () => {
     const tracker = new ModifierTracker(document, "Mod", () => {});
     tracker.start();
 
     window.dispatchEvent(keyDown("Control"));
+    expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(false);
+
+    window.dispatchEvent(keyDown("Shift"));
     expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(true);
 
     window.dispatchEvent(keyDown("Control"));
@@ -62,10 +80,20 @@ describe("ModifierTracker", () => {
     const tracker = new ModifierTracker(document, "Mod", () => {});
     tracker.start();
 
-    window.dispatchEvent(keyDown("Control"));
-    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
+    holdChord();
+    window.dispatchEvent(keyUp("Shift"));
 
     expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(false);
+    tracker.stop();
+  });
+
+  it("tracks the modifier alone when Shift is not required", () => {
+    const tracker = new ModifierTracker(document, "Mod", () => {}, false);
+    tracker.start();
+
+    window.dispatchEvent(keyDown("Control"));
+    expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(true);
+
     tracker.stop();
   });
 
@@ -73,7 +101,7 @@ describe("ModifierTracker", () => {
     const tracker = new ModifierTracker(document, "Mod", () => {});
     tracker.start();
 
-    window.dispatchEvent(keyDown("Control"));
+    holdChord();
     tracker.stop();
 
     expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(false);
@@ -103,7 +131,7 @@ describe("ModifierTracker", () => {
     expect(popout.listeners.has("keydown")).toBe(true);
     expect(popout.listeners.has("keyup")).toBe(true);
 
-    window.dispatchEvent(keyDown("Control"));
+    holdChord();
     expect(popout.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(true);
 
     tracker.stop();
@@ -112,10 +140,10 @@ describe("ModifierTracker", () => {
     expect(popout.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(false);
   });
 
-  it("lights up a document that opens while the key is held", () => {
+  it("lights up a document that opens while the chord is held", () => {
     const tracker = new ModifierTracker(document, "Mod", () => {});
     tracker.start();
-    window.dispatchEvent(keyDown("Control"));
+    holdChord();
 
     const popout = fakeDocument();
     tracker.attachDocument(popout.doc);
@@ -139,7 +167,7 @@ describe("ModifierTracker", () => {
     expect(popout.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(false);
 
     // The remaining document still works.
-    window.dispatchEvent(keyDown("Control"));
+    holdChord();
     expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(true);
 
     tracker.stop();
@@ -203,20 +231,20 @@ describe("ModifierTracker", () => {
     const dying = fakeDocument();
 
     tracker.start();
-    window.dispatchEvent(keyDown("Control"));
+    holdChord();
 
-    // Attaching while the modifier is down writes the class to the new body.
+    // Attaching while the chord is down writes the class to the new body.
     (dying.doc as { body: HTMLElement | null }).body = null;
     expect(() => tracker.attachDocument(dying.doc)).not.toThrow();
 
-    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
+    releaseChord();
     expect(() => tracker.stop()).not.toThrow();
   });
 
   it("drops the class everywhere when the modifier changes", () => {
     const tracker = new ModifierTracker(document, "Mod", () => {});
     tracker.start();
-    window.dispatchEvent(keyDown("Control"));
+    holdChord();
     expect(document.body.classList.contains(MODIFIER_BODY_CLASS)).toBe(true);
 
     tracker.setModifier("Alt");
