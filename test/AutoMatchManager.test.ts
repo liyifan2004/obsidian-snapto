@@ -5,7 +5,10 @@ import { DEFAULT_MATCH_OPTIONS } from "../src/core/MatchEngine";
 
 interface Harness {
   context: SuggestionContext;
+  /** Rows confirmed in place (would replace the current note). */
   committed: number[];
+  /** Rows confirmed in a new tab (the auto confirm path). */
+  committedInNewTab: number[];
   selected(): number;
   setQuery(query: string): void;
   setManuallyMoved(value: boolean): void;
@@ -15,6 +18,7 @@ function harness(titles: string[], selected = 0): Harness {
   let query = "";
   let index = selected;
   const committed: number[] = [];
+  const committedInNewTab: number[] = [];
   let manuallyMoved = false;
 
   const context = {
@@ -34,6 +38,10 @@ function harness(titles: string[], selected = 0): Harness {
       index = next;
       committed.push(next);
     },
+    commitInNewTab: (next: number) => {
+      index = next;
+      committedInNewTab.push(next);
+    },
     // The stand-in has to honour `withinMs`, because that argument *is* the
     // grace period: a stub that ignores it would pass no matter how the
     // constant is tuned, and the back-off would have no test guarding it.
@@ -43,6 +51,7 @@ function harness(titles: string[], selected = 0): Harness {
   return {
     context,
     committed,
+    committedInNewTab,
     selected: () => index,
     setQuery: (next: string) => {
       query = next;
@@ -63,12 +72,14 @@ function buildManager(config: Partial<AutoMatchConfig> = {}) {
     ...config,
   };
   const log = vi.fn();
+  const onAutoConfirm = vi.fn();
   const manager = new AutoMatchManager({
     getConfig: () => full,
     afterListChange: () => {},
+    onAutoConfirm,
     log,
   });
-  return { manager, config: full, log };
+  return { manager, config: full, log, onAutoConfirm };
 }
 
 describe("AutoMatchManager.runNow", () => {
@@ -115,7 +126,29 @@ describe("AutoMatchManager.runNow", () => {
     const { manager } = buildManager({ action: "confirm" });
 
     expect(manager.runNow(h.context)).toBe(true);
-    expect(h.committed).toEqual([0]);
+    expect(h.committedInNewTab).toEqual([0]);
+    // Auto confirm must not replace the note the user is reading.
+    expect(h.committed).toHaveLength(0);
+  });
+
+  it("tells the user which result auto confirm opened", () => {
+    const h = harness(["Meeting Notes"], 0);
+    h.setQuery("Meeting Notes");
+    const { manager, onAutoConfirm } = buildManager({ action: "confirm" });
+
+    manager.runNow(h.context);
+
+    expect(onAutoConfirm).toHaveBeenCalledWith("Meeting Notes");
+  });
+
+  it("stays quiet when only the highlight moves", () => {
+    const h = harness(["Alpha Project", "Beta Review"]);
+    h.setQuery("Beta");
+    const { manager, onAutoConfirm } = buildManager();
+
+    manager.runNow(h.context);
+
+    expect(onAutoConfirm).not.toHaveBeenCalled();
   });
 
   it("refuses to confirm a prefix hit", () => {
@@ -124,6 +157,7 @@ describe("AutoMatchManager.runNow", () => {
     const { manager } = buildManager({ action: "confirm" });
 
     manager.runNow(h.context);
+    expect(h.committedInNewTab).toHaveLength(0);
     expect(h.committed).toHaveLength(0);
   });
 
@@ -133,6 +167,7 @@ describe("AutoMatchManager.runNow", () => {
     const { manager } = buildManager({ action: "confirm" });
 
     manager.runNow(h.context);
+    expect(h.committedInNewTab).toHaveLength(0);
     expect(h.committed).toHaveLength(0);
   });
 
@@ -142,7 +177,8 @@ describe("AutoMatchManager.runNow", () => {
     const { manager } = buildManager({ action: "confirm" });
 
     manager.runNow(h.context);
-    expect(h.committed).toEqual([0]);
+    expect(h.committedInNewTab).toEqual([0]);
+    expect(h.committed).toHaveLength(0);
   });
 
   it("does nothing without a query", () => {
@@ -180,6 +216,7 @@ describe("AutoMatchManager backs off while the user navigates by hand", () => {
     const { manager } = buildManager({ action: "confirm" });
 
     expect(manager.runNow(h.context)).toBe(false);
+    expect(h.committedInNewTab).toHaveLength(0);
     expect(h.committed).toHaveLength(0);
   });
 

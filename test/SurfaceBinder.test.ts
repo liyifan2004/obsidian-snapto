@@ -69,7 +69,13 @@ function makeBinder() {
     // Every bind goes through here, first attach and reuse alike.
     onBind: (context) => {
       binds(context);
-      shortcuts.sync(context, { enabled: true, modifier: "Mod", maxIndex: 9, scene: "popover-suggest" });
+      shortcuts.sync(context, {
+        enabled: true,
+        modifier: "Mod",
+        requireShift: true,
+        maxIndex: 9,
+        scene: "popover-suggest",
+      });
     },
     log,
   });

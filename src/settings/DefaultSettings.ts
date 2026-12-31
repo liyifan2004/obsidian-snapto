@@ -30,6 +30,7 @@ export interface SceneSettings {
 export interface SnapToSettings {
   autoMatchEnabled: boolean;
   autoMatchAction: AutoMatchAction;
+  notifyAutoConfirm: boolean;
   delayMs: number;
   matchLevel: MatchLevel;
   normalizeWidth: boolean;
@@ -38,6 +39,7 @@ export interface SnapToSettings {
   conflictPolicy: ConflictPolicy;
   numberDisplay: NumberDisplay;
   modifier: ModifierKey;
+  requireShift: boolean;
   scenes: Record<SceneId, SceneSettings>;
   debug: boolean;
 }
@@ -56,6 +58,7 @@ export const DELAY_MAX_MS = 5000;
 export const DEFAULT_SETTINGS: SnapToSettings = {
   autoMatchEnabled: true,
   autoMatchAction: "highlight",
+  notifyAutoConfirm: true,
   delayMs: 1000,
   matchLevel: "contains",
   normalizeWidth: true,
@@ -64,6 +67,7 @@ export const DEFAULT_SETTINGS: SnapToSettings = {
   conflictPolicy: "unique",
   numberDisplay: "on-modifier",
   modifier: "Mod",
+  requireShift: true,
   scenes: {
     "quick-switcher": { enabled: true },
     "command-palette": { enabled: true },
@@ -74,13 +78,27 @@ export const DEFAULT_SETTINGS: SnapToSettings = {
   debug: false,
 };
 
-const MODIFIERS: readonly ModifierKey[] = ["Mod", "Ctrl", "Alt", "Meta"];
-const ACTIONS: readonly AutoMatchAction[] = ["highlight", "confirm"];
-const POLICIES: readonly ConflictPolicy[] = ["unique", "first", "last", "none"];
-const LEVELS: readonly MatchLevel[] = ["exact", "normalized", "prefix", "contains", "fuzzy"];
-const NUMBER_DISPLAYS: readonly NumberDisplay[] = ["off", "on-modifier", "always", "keys-only"];
+export const MODIFIERS: readonly ModifierKey[] = ["Mod", "Ctrl", "Alt", "Meta"];
+export const ACTION_VALUES: readonly AutoMatchAction[] = ["highlight", "confirm"];
+export const POLICY_VALUES: readonly ConflictPolicy[] = ["unique", "first", "last", "none"];
+export const LEVEL_VALUES: readonly MatchLevel[] = ["exact", "normalized", "prefix", "contains", "fuzzy"];
+export const NUMBER_DISPLAY_VALUES: readonly NumberDisplay[] = ["off", "on-modifier", "always", "keys-only"];
 
-function pickEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+/**
+ * The modifier tokens the number shortcuts are registered on.
+ *
+ * Shift is part of the chord by default. Mod+1-9 is Obsidian's own "switch to
+ * tab N"; a search list that consumes it takes a shortcut users press by
+ * reflex away from them. Bare digits are never bound, so typing a number in a
+ * search box still types it.
+ */
+export function shortcutModifiers(
+  settings: Pick<SnapToSettings, "modifier" | "requireShift">,
+): string[] {
+  return settings.requireShift ? [settings.modifier, "Shift"] : [settings.modifier];
+}
+
+export function pickEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value)
     ? (value as T)
     : fallback;
@@ -106,7 +124,10 @@ function pickDelay(value: unknown, fallback: number): number {
  */
 function pickNumberDisplay(source: Record<string, unknown>): NumberDisplay {
   const direct = source.numberDisplay;
-  if (typeof direct === "string" && (NUMBER_DISPLAYS as readonly string[]).includes(direct)) {
+  if (
+    typeof direct === "string" &&
+    (NUMBER_DISPLAY_VALUES as readonly string[]).includes(direct)
+  ) {
     return direct as NumberDisplay;
   }
 
@@ -144,15 +165,20 @@ export function normalizeSettings(raw: unknown): SnapToSettings {
 
   return {
     autoMatchEnabled: pickBoolean(source.autoMatchEnabled, DEFAULT_SETTINGS.autoMatchEnabled),
-    autoMatchAction: pickEnum(source.autoMatchAction, ACTIONS, DEFAULT_SETTINGS.autoMatchAction),
+    autoMatchAction: pickEnum(source.autoMatchAction, ACTION_VALUES, DEFAULT_SETTINGS.autoMatchAction),
+    notifyAutoConfirm: pickBoolean(
+      source.notifyAutoConfirm,
+      DEFAULT_SETTINGS.notifyAutoConfirm,
+    ),
     delayMs: pickDelay(source.delayMs, DEFAULT_SETTINGS.delayMs),
-    matchLevel: pickEnum(source.matchLevel, LEVELS, DEFAULT_SETTINGS.matchLevel),
+    matchLevel: pickEnum(source.matchLevel, LEVEL_VALUES, DEFAULT_SETTINGS.matchLevel),
     normalizeWidth: pickBoolean(source.normalizeWidth, DEFAULT_SETTINGS.normalizeWidth),
     ignoreCase: pickBoolean(source.ignoreCase, DEFAULT_SETTINGS.ignoreCase),
     ignoreSeparators: pickBoolean(source.ignoreSeparators, DEFAULT_SETTINGS.ignoreSeparators),
-    conflictPolicy: pickEnum(source.conflictPolicy, POLICIES, DEFAULT_SETTINGS.conflictPolicy),
+    conflictPolicy: pickEnum(source.conflictPolicy, POLICY_VALUES, DEFAULT_SETTINGS.conflictPolicy),
     numberDisplay: pickNumberDisplay(source),
     modifier: pickEnum(source.modifier, MODIFIERS, DEFAULT_SETTINGS.modifier),
+    requireShift: pickBoolean(source.requireShift, DEFAULT_SETTINGS.requireShift),
     scenes,
     debug: pickBoolean(source.debug, DEFAULT_SETTINGS.debug),
   };

@@ -81,6 +81,14 @@ export interface SearchContext {
    * new tab, so it has to travel with the confirmation.
    */
   commit(index: number, source?: Event): void;
+  /**
+   * Confirm a row in a new tab (or new pane) instead of replacing the note
+   * the user is reading.
+   *
+   * Auto confirm uses this path: it acts without a key press from the user, so
+   * replacing their current note would be an unasked-for side effect.
+   */
+  commitInNewTab(index: number): void;
   isAlive(): boolean;
   /** True when the highlight was moved by hand within the last `withinMs`. */
   wasManuallyMoved(withinMs: number): boolean;

@@ -1,13 +1,11 @@
 import { moment } from "obsidian";
 
 const en = {
-  pluginName: "SnapTo",
-
   cmdMatchNow: "Match current results now",
   cmdToggleAutoMatch: "Toggle auto match",
   cmdSelectResult: "Select result {n}",
 
-  headingGeneral: "SnapTo",
+  headingGeneral: "Behavior",
   generalDesc:
     "Pick how SnapTo reacts to the result list. Auto match only ever moves the highlight unless you ask it to confirm.",
 
@@ -16,12 +14,17 @@ const en = {
 
   autoMatchActionName: "When a match is found",
   autoMatchActionDesc:
-    "Highlight only moves the selection cursor. Confirm selection opens the item, which is never done for prefix or partial matches.",
+    "Highlight only moves the selection cursor. Confirm selection opens the item in a new tab, so your current note stays open, and only for exact or normalized matches.",
   autoMatchHighlight: "Highlight only",
   autoMatchConfirm: "Confirm selection",
 
+  notifyAutoConfirmName: "Notice when auto confirm opens a result",
+  notifyAutoConfirmDesc:
+    "Auto confirm opens results in a new tab, so the note you are reading stays open. Turn this notice off here.",
+
   delayName: "Idle delay",
   delayDesc: "Milliseconds to wait after the result list stops changing. Lower feels faster but reacts to half-typed queries.",
+  delayInvalid: "Enter a number between {min} and {max}.",
 
   matchLevelName: "Minimum match strength",
   matchLevelDesc: "Weakest match that still counts as a hit.",
@@ -29,7 +32,7 @@ const en = {
   levelNormalized: "Normalized (ignore case, width, spaces)",
   levelPrefix: "Prefix",
   levelContains: "Contains",
-  levelFuzzy: "Fuzzy (token order ignored)",
+  levelFuzzy: "Fuzzy (characters in order, gaps allowed)",
 
   conflictName: "Several equally good matches",
   conflictDesc: "What to do when more than one result matches with the same strength.",
@@ -41,17 +44,21 @@ const en = {
   headingQuickSelect: "Quick select",
   numberDisplayName: "Result numbers",
   numberDisplayDesc:
-    "Press the modifier plus 1-9 to pick a result, and show a small digit next to each of the first nine. The digits are only drawn when the keys work, so a digit always means something.",
+    "Press the shortcut keys plus 1-9 to pick a result, and show a small digit next to each of the first nine. The digits are only drawn when the keys work, so a digit always means something.",
   numberDisplayOff: "Off",
   numberDisplayOnModifier: "Digits while the modifier is held",
   numberDisplayAlways: "Digits always",
   numberDisplayKeysOnly: "Keys only, no digits",
   modifierName: "Modifier key",
-  modifierDesc: "Cmd on macOS and Ctrl elsewhere by default. Alt is unreliable on Windows: some layouts remap it to a character.",
+  modifierDesc:
+    "The main key of the shortcut. Mod is Cmd on macOS and Ctrl elsewhere. Alt is unreliable on Windows: some layouts remap it to a character.",
   modifierMod: "Mod (Cmd / Ctrl)",
   modifierCtrl: "Ctrl",
   modifierAlt: "Alt",
   modifierMeta: "Cmd / Meta",
+  requireShiftName: "Require Shift for number shortcuts",
+  requireShiftDesc:
+    "On by default, so the shortcut is Mod+Shift+1-9 and Obsidian's own Switch to tab 1-9 keeps working while a search is open. Turn it off to use Mod+1-9, which then chooses results instead of switching tabs. Bare digits are never bound.",
 
   headingScenes: "Scenes",
   scenesDesc: "Turn individual search surfaces off. Every scene keeps working natively when disabled.",
@@ -71,7 +78,7 @@ const en = {
   normalizeWidthName: "Treat full-width and half-width as equal",
   normalizeWidthDesc: "A full-width colon, digit or bracket matches its half-width counterpart.",
   ignoreCaseName: "Ignore letter case",
-  ignoreCaseDesc: "",
+  ignoreCaseDesc: "`Note` matches `note`.",
   ignoreSeparatorsName: "Ignore spaces, hyphens, underscores, dots and ·",
   ignoreSeparatorsDesc:
     "`my-note` matches `my note`. The separators are removed before the comparison, so every match level is affected: a title that differs only by separators counts as a normalized match.",
@@ -83,16 +90,16 @@ const en = {
   noticeAutoMatchOn: "Auto match enabled",
   noticeAutoMatchOff: "Auto match paused",
   noticeNoContext: "No supported search is open",
+  noticeNoMatch: "No result matches the current query",
+  noticeAutoConfirm: 'SnapTo opened "{title}" in a new tab (auto confirm).',
 } as const;
 
 const zh: Record<keyof typeof en, string> = {
-  pluginName: "SnapTo",
-
   cmdMatchNow: "立即匹配当前结果",
   cmdToggleAutoMatch: "切换自动匹配",
   cmdSelectResult: "选择第 {n} 项结果",
 
-  headingGeneral: "SnapTo",
+  headingGeneral: "行为",
   generalDesc: "设置 SnapTo 如何响应结果列表。自动匹配默认只移动选中项，确认选择需要你明确开启。",
 
   autoMatchName: "停止输入后自动匹配",
@@ -100,12 +107,17 @@ const zh: Record<keyof typeof en, string> = {
 
   autoMatchActionName: "匹配到结果时",
   autoMatchActionDesc:
-    "「只高亮」仅移动选中项。「确认选择」会打开结果，且只在完全匹配时生效，前缀和部分匹配不会触发。",
+    "「只高亮」仅移动选中项。「确认选择」会在新标签页打开结果，当前笔记保持不变；只在完全匹配或规范化匹配时生效，前缀和部分匹配不会触发。",
   autoMatchHighlight: "只高亮",
   autoMatchConfirm: "确认选择",
 
+  notifyAutoConfirmName: "自动确认打开结果时显示提示",
+  notifyAutoConfirmDesc:
+    "自动确认会在新标签页打开结果，你正在看的笔记不会被替换。关闭此项后不再弹出提示。",
+
   delayName: "空闲延迟",
   delayDesc: "结果列表停止变化后等待的毫秒数。调小更快，但会对打到一半的关键词反应。",
+  delayInvalid: "请输入 {min} 到 {max} 之间的数字。",
 
   matchLevelName: "最低匹配强度",
   matchLevelDesc: "低于这一等级的结果不算命中。",
@@ -125,17 +137,21 @@ const zh: Record<keyof typeof en, string> = {
   headingQuickSelect: "快捷键选择",
   numberDisplayName: "结果序号",
   numberDisplayDesc:
-    "按修饰键加 1-9 选择对应结果，并在前九个结果右侧显示小数字。只有数字键能用时才显示数字，所以看到的数字一定有意义。",
+    "按快捷键（修饰键，默认再加 Shift）加 1-9 选择对应结果，并在前九个结果右侧显示小数字。只有数字键能用时才显示数字，所以看到的数字一定有意义。",
   numberDisplayOff: "关闭",
   numberDisplayOnModifier: "按住修饰键时显示",
   numberDisplayAlways: "始终显示",
   numberDisplayKeysOnly: "只要快捷键，不显示数字",
   modifierName: "修饰键",
-  modifierDesc: "默认 macOS 用 Cmd，其他平台用 Ctrl。Windows 上 Alt 不可靠，部分键盘布局会把它变成字符。",
+  modifierDesc:
+    "快捷键的主修饰键。macOS 上 Mod 是 Cmd，其他平台是 Ctrl。Windows 上 Alt 不可靠，部分键盘布局会把它变成字符。",
   modifierMod: "Mod（Cmd / Ctrl）",
   modifierCtrl: "Ctrl",
   modifierAlt: "Alt",
   modifierMeta: "Cmd / Meta",
+  requireShiftName: "数字快捷键需要同时按 Shift",
+  requireShiftDesc:
+    "默认开启，所以快捷键是 Mod+Shift+1-9，Obsidian 原生的「切换到第 1-9 个标签页」在搜索打开时仍然可用。关闭后改为 Mod+1-9，此时这些键会选中结果而不是切换标签页。SnapTo 从不绑定不带修饰键的纯数字键。",
 
   headingScenes: "场景",
   scenesDesc: "单独关闭某个搜索入口。关闭后该入口完全按原生方式工作。",
@@ -155,7 +171,7 @@ const zh: Record<keyof typeof en, string> = {
   normalizeWidthName: "全角与半角视为相同",
   normalizeWidthDesc: "全角冒号、数字、括号可以匹配对应的半角字符。",
   ignoreCaseName: "忽略字母大小写",
-  ignoreCaseDesc: "",
+  ignoreCaseDesc: "`Note` 可以匹配 `note`。",
   ignoreSeparatorsName: "忽略空格、连字符、下划线、点和间隔号",
   ignoreSeparatorsDesc:
     "`my-note` 可以匹配 `my note`。分隔符在比较之前就被去掉，所以所有匹配等级都会受影响：只有分隔符差异的标题算规范化匹配。",
@@ -167,6 +183,8 @@ const zh: Record<keyof typeof en, string> = {
   noticeAutoMatchOn: "自动匹配已开启",
   noticeAutoMatchOff: "自动匹配已暂停",
   noticeNoContext: "当前没有受支持的搜索界面",
+  noticeNoMatch: "没有匹配当前关键词的结果",
+  noticeAutoConfirm: "SnapTo 已在新标签页打开「{title}」（自动确认）。",
 };
 
 const localeMap: Record<string, Partial<Record<keyof typeof en, string>>> = {

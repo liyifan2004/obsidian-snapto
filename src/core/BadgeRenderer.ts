@@ -30,7 +30,9 @@ export class BadgeRenderer {
         existing.toggleClass(BADGE_ALWAYS_CLASS, alwaysVisible);
         continue;
       }
-      const badge = createSpan({ cls: BADGE_CLASS, text: label });
+      // The digit only mirrors a keyboard shortcut; a screen reader announcing
+      // it before every title would turn each row into "1 Meeting Notes".
+      const badge = createSpan({ cls: BADGE_CLASS, text: label, attr: { "aria-hidden": "true" } });
       if (alwaysVisible) badge.addClass(BADGE_ALWAYS_CLASS);
       row.appendChild(badge);
     }

@@ -94,7 +94,10 @@ export class PluginSettingTab {
   display(): void {}
 }
 export class Notice {
-  constructor(_message: string) {}
+  static messages: string[] = [];
+  constructor(message: string) {
+    Notice.messages.push(message);
+  }
 }
 export class Setting {}
 export class Component {}

@@ -366,6 +366,17 @@ export class SuggestionContext implements SearchContext {
     this.clickRow(index);
   }
 
+  /**
+   * Choose a row in a new tab, leaving the current note untouched.
+   *
+   * The host reads the Mod flag off the event to decide between opening a new
+   * tab and replacing the current leaf. Auto confirm has no key event of its
+   * own, so it supplies one with the Mod flag set on both platforms.
+   */
+  commitInNewTab(index: number): void {
+    this.commit(index, this.makeModifierKeyEvent());
+  }
+
   /** Fallback used when the host list has no `useSelectedItem` (third-party UI). */
   private clickRow(index: number): boolean {
     const target = this.pairedRows().find((pair) => pair.index === index)?.row;
@@ -397,6 +408,20 @@ export class SuggestionContext implements SearchContext {
       metaKey: flags.metaKey,
       altKey: flags.altKey,
       shiftKey: flags.shiftKey,
+    });
+  }
+
+  /** A key event that reads as "Mod held" on macOS (Cmd) and elsewhere (Ctrl). */
+  private makeModifierKeyEvent(): Event {
+    const Ctor = this.doc.defaultView?.KeyboardEvent;
+    if (!Ctor) return new Event("keydown");
+    return new Ctor("keydown", {
+      key: "Enter",
+      bubbles: true,
+      ctrlKey: true,
+      metaKey: true,
+      altKey: false,
+      shiftKey: false,
     });
   }
 

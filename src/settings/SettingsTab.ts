@@ -1,15 +1,25 @@
-import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+import {
+  App,
+  Plugin,
+  PluginSettingTab,
+  type Setting,
+  type SettingDefinition,
+  type SettingDefinitionItem,
+} from "obsidian";
 import { t } from "../i18n";
 import type { MatchLevel, SceneId } from "../types";
 import {
+  ACTION_VALUES,
   DELAY_MAX_MS,
   DELAY_MIN_MS,
+  LEVEL_VALUES,
+  MODIFIERS,
+  NUMBER_DISPLAY_VALUES,
+  POLICY_VALUES,
   SCENE_IDS,
-  type AutoMatchAction,
-  type ConflictPolicy,
-  type ModifierKey,
   type SnapToSettings,
 } from "./DefaultSettings";
+import { readSettingByKey, sceneControlKey, writeSettingByKey } from "./SettingControls";
 
 export interface SettingsHost {
   settings: SnapToSettings;
@@ -18,13 +28,22 @@ export interface SettingsHost {
   onSettingsChanged(): void;
 }
 
-const LEVEL_LABELS: Array<{ value: MatchLevel; label: () => string }> = [
-  { value: "exact", label: () => t("levelExact") },
-  { value: "normalized", label: () => t("levelNormalized") },
-  { value: "prefix", label: () => t("levelPrefix") },
-  { value: "contains", label: () => t("levelContains") },
-  { value: "fuzzy", label: () => t("levelFuzzy") },
-];
+const LEVEL_LABELS: Record<MatchLevel, () => string> = {
+  exact: () => t("levelExact"),
+  normalized: () => t("levelNormalized"),
+  prefix: () => t("levelPrefix"),
+  contains: () => t("levelContains"),
+  fuzzy: () => t("levelFuzzy"),
+};
+
+function optionsFor<V extends string>(
+  values: readonly V[],
+  label: (value: V) => string,
+): Record<string, string> {
+  const options: Record<string, string> = {};
+  for (const value of values) options[value] = label(value);
+  return options;
+}
 
 /** Scene captions live here so the settings page owns its own vocabulary. */
 function sceneLabels(scene: SceneId): { name: string; desc: string } {
@@ -42,6 +61,31 @@ function sceneLabels(scene: SceneId): { name: string; desc: string } {
   }
 }
 
+/**
+ * A group's opening paragraph.
+ *
+ * Declarative groups have a heading but no description slot, so the intro is a
+ * control-less row that shows the text as its description. It is kept out of
+ * settings search: it explains the group, it is not a setting.
+ */
+function intro(text: string): SettingDefinition {
+  return {
+    name: text,
+    searchable: false,
+    render: (setting: Setting) => {
+      setting.setName("");
+      setting.setDesc(text);
+    },
+  };
+}
+
+function validateDelay(value: number): string | void {
+  if (!Number.isFinite(value) || value < DELAY_MIN_MS || value > DELAY_MAX_MS) {
+    return t("delayInvalid", { min: DELAY_MIN_MS, max: DELAY_MAX_MS });
+  }
+  return undefined;
+}
+
 export class SnapToSettingTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -50,210 +94,186 @@ export class SnapToSettingTab extends PluginSettingTab {
     super(app, host);
   }
 
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    this.renderGeneral(containerEl);
-    this.renderQuickSelect(containerEl);
-    this.renderScenes(containerEl);
-    this.renderMatching(containerEl);
-    this.renderTroubleshooting(containerEl);
+  getControlValue(key: string): unknown {
+    return readSettingByKey(this.host.settings, key);
   }
 
-  /** Persist + fan out. Every control goes through here so nothing is dead. */
-  private commit(mutate: (settings: SnapToSettings) => void): void {
-    mutate(this.host.settings);
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (!writeSettingByKey(this.host.settings, key, value)) return;
     this.host.onSettingsChanged();
-    void this.host.saveSettings();
+    await this.host.saveSettings();
   }
 
-  private renderGeneral(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName(t("headingGeneral")).setHeading();
-
-    new Setting(containerEl)
-      .setName(t("autoMatchName"))
-      .setDesc(t("autoMatchDesc"))
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.autoMatchEnabled).onChange((value) => {
-          this.commit((settings) => {
-            settings.autoMatchEnabled = value;
-          });
-          this.display();
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("autoMatchActionName"))
-      .setDesc(t("autoMatchActionDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("highlight", t("autoMatchHighlight"))
-          .addOption("confirm", t("autoMatchConfirm"))
-          .setValue(this.host.settings.autoMatchAction)
-          .onChange((value) => {
-            this.commit((settings) => {
-              settings.autoMatchAction = value as AutoMatchAction;
-            });
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        type: "group",
+        heading: t("headingGeneral"),
+        items: [
+          intro(t("generalDesc")),
+          {
+            name: t("autoMatchName"),
+            desc: t("autoMatchDesc"),
+            control: { type: "toggle", key: "autoMatchEnabled" },
+          },
+          {
+            name: t("autoMatchActionName"),
+            desc: t("autoMatchActionDesc"),
+            control: {
+              type: "dropdown",
+              key: "autoMatchAction",
+              options: optionsFor(ACTION_VALUES, (value) =>
+                value === "highlight" ? t("autoMatchHighlight") : t("autoMatchConfirm"),
+              ),
+            },
+          },
+          {
+            name: t("notifyAutoConfirmName"),
+            desc: t("notifyAutoConfirmDesc"),
+            control: { type: "toggle", key: "notifyAutoConfirm" },
+          },
+          {
+            name: t("delayName"),
+            desc: t("delayDesc"),
+            control: {
+              type: "number",
+              key: "delayMs",
+              min: DELAY_MIN_MS,
+              max: DELAY_MAX_MS,
+              step: 100,
+              validate: validateDelay,
+            },
+          },
+          {
+            name: t("matchLevelName"),
+            desc: t("matchLevelDesc"),
+            control: {
+              type: "dropdown",
+              key: "matchLevel",
+              options: optionsFor(LEVEL_VALUES, (value) => LEVEL_LABELS[value]()),
+            },
+          },
+          {
+            name: t("conflictName"),
+            desc: t("conflictDesc"),
+            control: {
+              type: "dropdown",
+              key: "conflictPolicy",
+              options: optionsFor(POLICY_VALUES, (value) => {
+                switch (value) {
+                  case "unique":
+                    return t("conflictUnique");
+                  case "first":
+                    return t("conflictFirst");
+                  case "last":
+                    return t("conflictLast");
+                  default:
+                    return t("conflictNone");
+                }
+              }),
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("headingQuickSelect"),
+        items: [
+          {
+            name: t("numberDisplayName"),
+            desc: t("numberDisplayDesc"),
+            control: {
+              type: "dropdown",
+              key: "numberDisplay",
+              options: optionsFor(NUMBER_DISPLAY_VALUES, (value) => {
+                switch (value) {
+                  case "off":
+                    return t("numberDisplayOff");
+                  case "on-modifier":
+                    return t("numberDisplayOnModifier");
+                  case "always":
+                    return t("numberDisplayAlways");
+                  default:
+                    return t("numberDisplayKeysOnly");
+                }
+              }),
+            },
+          },
+          {
+            name: t("modifierName"),
+            desc: t("modifierDesc"),
+            control: {
+              type: "dropdown",
+              key: "modifier",
+              options: optionsFor(MODIFIERS, (value) => {
+                switch (value) {
+                  case "Mod":
+                    return t("modifierMod");
+                  case "Ctrl":
+                    return t("modifierCtrl");
+                  case "Alt":
+                    return t("modifierAlt");
+                  default:
+                    return t("modifierMeta");
+                }
+              }),
+            },
+          },
+          {
+            name: t("requireShiftName"),
+            desc: t("requireShiftDesc"),
+            control: { type: "toggle", key: "requireShift" },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("headingScenes"),
+        items: [
+          intro(t("scenesDesc")),
+          ...SCENE_IDS.map((scene) => {
+            const labels = sceneLabels(scene);
+            return {
+              name: labels.name,
+              desc: labels.desc,
+              control: { type: "toggle" as const, key: sceneControlKey(scene) },
+            };
           }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("delayName"))
-      .setDesc(t("delayDesc"))
-      .addText((text) => {
-        text.inputEl.type = "number";
-        text.inputEl.min = String(DELAY_MIN_MS);
-        text.inputEl.max = String(DELAY_MAX_MS);
-        text.inputEl.step = "100";
-        text.setValue(String(this.host.settings.delayMs)).onChange((value) => {
-          const parsed = Number.parseInt(value, 10);
-          if (!Number.isFinite(parsed)) return;
-          this.commit((settings) => {
-            settings.delayMs = Math.min(DELAY_MAX_MS, Math.max(DELAY_MIN_MS, parsed));
-          });
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t("matchLevelName"))
-      .setDesc(t("matchLevelDesc"))
-      .addDropdown((dropdown) => {
-        for (const entry of LEVEL_LABELS) dropdown.addOption(entry.value, entry.label());
-        dropdown.setValue(this.host.settings.matchLevel).onChange((value) => {
-          this.commit((settings) => {
-            settings.matchLevel = value as MatchLevel;
-          });
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t("conflictName"))
-      .setDesc(t("conflictDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("unique", t("conflictUnique"))
-          .addOption("first", t("conflictFirst"))
-          .addOption("last", t("conflictLast"))
-          .addOption("none", t("conflictNone"))
-          .setValue(this.host.settings.conflictPolicy)
-          .onChange((value) => {
-            this.commit((settings) => {
-              settings.conflictPolicy = value as ConflictPolicy;
-            });
-          }),
-      );
-  }
-
-  private renderQuickSelect(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName(t("headingQuickSelect")).setHeading();
-
-    // One control for the whole feature. The digits and the keys are the
-    // same thing seen from two sides, and separate switches could promise a
-    // key that did nothing.
-    new Setting(containerEl)
-      .setName(t("numberDisplayName"))
-      .setDesc(t("numberDisplayDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("off", t("numberDisplayOff"))
-          .addOption("on-modifier", t("numberDisplayOnModifier"))
-          .addOption("always", t("numberDisplayAlways"))
-          .addOption("keys-only", t("numberDisplayKeysOnly"))
-          .setValue(this.host.settings.numberDisplay)
-          .onChange((value) => {
-            this.commit((settings) => {
-              settings.numberDisplay = value as SnapToSettings["numberDisplay"];
-            });
-            this.display();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("modifierName"))
-      .setDesc(t("modifierDesc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("Mod", t("modifierMod"))
-          .addOption("Ctrl", t("modifierCtrl"))
-          .addOption("Alt", t("modifierAlt"))
-          .addOption("Meta", t("modifierMeta"))
-          .setValue(this.host.settings.modifier)
-          .onChange((value) => {
-            this.commit((settings) => {
-              settings.modifier = value as ModifierKey;
-            });
-          }),
-      );
-  }
-
-  private renderScenes(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName(t("headingScenes")).setHeading();
-
-    for (const scene of SCENE_IDS) {
-      const labels = sceneLabels(scene);
-      new Setting(containerEl)
-        .setName(labels.name)
-        .setDesc(labels.desc)
-        .addToggle((toggle) =>
-          toggle.setValue(this.host.settings.scenes[scene].enabled).onChange((value) => {
-            this.commit((settings) => {
-              settings.scenes[scene].enabled = value;
-            });
-          }),
-        );
-    }
-  }
-
-  private renderMatching(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName(t("headingMatching")).setHeading();
-
-    new Setting(containerEl)
-      .setName(t("normalizeWidthName"))
-      .setDesc(t("normalizeWidthDesc"))
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.normalizeWidth).onChange((value) => {
-          this.commit((settings) => {
-            settings.normalizeWidth = value;
-          });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("ignoreCaseName"))
-      .setDesc(t("ignoreCaseDesc"))
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.ignoreCase).onChange((value) => {
-          this.commit((settings) => {
-            settings.ignoreCase = value;
-          });
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("ignoreSeparatorsName"))
-      .setDesc(t("ignoreSeparatorsDesc"))
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.ignoreSeparators).onChange((value) => {
-          this.commit((settings) => {
-            settings.ignoreSeparators = value;
-          });
-        }),
-      );
-  }
-
-  private renderTroubleshooting(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName(t("headingAdvanced")).setHeading();
-
-    new Setting(containerEl)
-      .setName(t("debugName"))
-      .setDesc(t("debugDesc"))
-      .addToggle((toggle) =>
-        toggle.setValue(this.host.settings.debug).onChange((value) => {
-          this.commit((settings) => {
-            settings.debug = value;
-          });
-        }),
-      );
+        ],
+      },
+      {
+        type: "group",
+        heading: t("headingMatching"),
+        items: [
+          intro(t("matchingDesc")),
+          {
+            name: t("normalizeWidthName"),
+            desc: t("normalizeWidthDesc"),
+            control: { type: "toggle", key: "normalizeWidth" },
+          },
+          {
+            name: t("ignoreCaseName"),
+            desc: t("ignoreCaseDesc"),
+            control: { type: "toggle", key: "ignoreCase" },
+          },
+          {
+            name: t("ignoreSeparatorsName"),
+            desc: t("ignoreSeparatorsDesc"),
+            control: { type: "toggle", key: "ignoreSeparators" },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("headingAdvanced"),
+        items: [
+          {
+            name: t("debugName"),
+            desc: t("debugDesc"),
+            control: { type: "toggle", key: "debug" },
+          },
+        ],
+      },
+    ];
   }
 }

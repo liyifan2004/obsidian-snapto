@@ -40,7 +40,7 @@ function eventKeyFor(modifier: ModifierKey): string {
 }
 
 /**
- * Watches the modifier key and arrow keys in every window the plugin is live in.
+ * Watches the shortcut chord and arrow keys in every window the plugin is live in.
  *
  * Capture phase is required: Obsidian's keymap consumes arrow keys inside open
  * suggesters, so a bubbling listener would never see them. Reading them here
@@ -48,33 +48,40 @@ function eventKeyFor(modifier: ModifierKey): string {
  *
  * Popout windows are separate realms with their own `document`, so the body
  * class that reveals the badges has to be set per document, and the listeners
- * have to be added per window. One shared `down` flag is enough: the modifier is
- * a physical key, and pressing it should light up every window at once.
+ * have to be added per window. One shared set of held keys is enough: the chord
+ * is physical keys, and holding them should light up every window at once.
  */
 export class ModifierTracker {
-  private modifierKey = "";
+  private requiredKeys: string[] = [];
+  private readonly heldKeys = new Set<string>();
   private down = false;
   private readonly docs = new Set<Document>();
 
   private readonly onKeyDown = (evt: KeyboardEvent): void => {
     if (NAVIGATION_KEYS.has(evt.key)) this.onNavigate();
-    if (evt.key === this.modifierKey && !this.down) this.setDown(true);
+    if (!this.requiredKeys.includes(evt.key) || this.heldKeys.has(evt.key)) return;
+    this.heldKeys.add(evt.key);
+    this.sync();
   };
 
   private readonly onKeyUp = (evt: KeyboardEvent): void => {
-    if (evt.key === this.modifierKey && this.down) this.setDown(false);
+    if (!this.heldKeys.delete(evt.key)) return;
+    this.sync();
   };
 
   private readonly onBlur = (): void => {
-    if (this.down) this.setDown(false);
+    if (this.heldKeys.size === 0 && !this.down) return;
+    this.heldKeys.clear();
+    this.sync();
   };
 
   constructor(
     private readonly primaryDoc: Document,
     modifier: ModifierKey,
     private readonly onNavigate: () => void,
+    requireShift = true,
   ) {
-    this.modifierKey = eventKeyFor(modifier);
+    this.setRequiredKeys(modifier, requireShift);
   }
 
   /** Start tracking in the main window. */
@@ -140,9 +147,10 @@ export class ModifierTracker {
     this.down = false;
   }
 
-  setModifier(modifier: ModifierKey): void {
-    this.modifierKey = eventKeyFor(modifier);
-    this.setDown(false);
+  setModifier(modifier: ModifierKey, requireShift = true): void {
+    this.setRequiredKeys(modifier, requireShift);
+    this.heldKeys.clear();
+    this.sync();
   }
 
   /** Number of documents currently tracked; used by tests and debug output. */
@@ -150,8 +158,25 @@ export class ModifierTracker {
     return this.docs.size;
   }
 
-  private setDown(value: boolean): void {
-    this.down = value;
-    for (const doc of this.docs) bodyOf(doc)?.toggleClass(MODIFIER_BODY_CLASS, value);
+  /**
+   * The chord whose keys reveal the badges.
+   *
+   * The digits promise that the shortcut works, so they appear only while
+   * every modifier of the registered chord is held: Shift included when the
+   * shortcut requires it.
+   */
+  private setRequiredKeys(modifier: ModifierKey, requireShift: boolean): void {
+    this.requiredKeys = requireShift
+      ? [eventKeyFor(modifier), "Shift"]
+      : [eventKeyFor(modifier)];
+  }
+
+  private sync(): void {
+    const down =
+      this.requiredKeys.length > 0 &&
+      this.requiredKeys.every((key) => this.heldKeys.has(key));
+    if (down === this.down) return;
+    this.down = down;
+    for (const doc of this.docs) bodyOf(doc)?.toggleClass(MODIFIER_BODY_CLASS, down);
   }
 }

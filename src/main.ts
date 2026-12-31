@@ -41,6 +41,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     this.autoMatch = new AutoMatchManager({
       getConfig: (context) => this.buildConfig(context),
       afterListChange: (context) => this.refreshBadges(context),
+      onAutoConfirm: (title) => this.announceAutoConfirm(title),
       log: (message, ...rest) => this.log(message, ...rest),
     });
 
@@ -51,8 +52,11 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
       onSuggestOpen: (host) => this.binder.bind(host, () => attachPopoverSuggest(host)),
     });
 
-    this.tracker = new ModifierTracker(activeDocument, this.settings.modifier, () =>
-      this.noteNavigation(),
+    this.tracker = new ModifierTracker(
+      activeDocument,
+      this.settings.modifier,
+      () => this.noteNavigation(),
+      this.settings.requireShift,
     );
     this.tracker.start();
 
@@ -99,7 +103,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     // its keymap scope is popped, so registering handlers on it is wasted work
     // that also inflates the counts used by tests and the runtime check.
     this.pruneDead();
-    this.tracker?.setModifier(this.settings.modifier);
+    this.tracker?.setModifier(this.settings.modifier, this.settings.requireShift);
     for (const context of this.contexts.all()) this.reconcile(context);
   }
 
@@ -194,6 +198,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
       // A disabled scene must lose its keys even while quick select stays on.
       enabled: this.shortcutsEnabled(context),
       modifier: this.settings.modifier,
+      requireShift: this.settings.requireShift,
       maxIndex: MAX_SHORTCUTS,
       scene: context.scene,
     });
@@ -255,6 +260,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
             this.matchOptions(),
           );
           this.log("manual match", { query, hits: hits.length });
+          new Notice(t("noticeNoMatch"));
         }
       },
     });
@@ -308,6 +314,17 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     const type = (last as { type?: unknown }).type;
     if (type !== "keydown" && type !== "keyup") return undefined;
     return last as Event;
+  }
+
+  /**
+   * Tell the user auto confirm opened something.
+   *
+   * Auto confirm acts on its own, so the notice is the only thing that
+   * attributes the new tab to SnapTo. It can be turned off in settings.
+   */
+  private announceAutoConfirm(title: string): void {
+    if (!this.settings.notifyAutoConfirm) return;
+    new Notice(t("noticeAutoConfirm", { title }));
   }
 
   private log(message: string, ...rest: unknown[]): void {

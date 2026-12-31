@@ -26,6 +26,8 @@ export interface AutoMatchDeps {
   getConfig(context: SuggestionContext): AutoMatchConfig | null;
   /** Called after every list change so badges can follow the new rows. */
   afterListChange(context: SuggestionContext): void;
+  /** Called when auto confirm opens a result, so the user can see it happened. */
+  onAutoConfirm(title: string): void;
   log(message: string, ...rest: unknown[]): void;
 }
 
@@ -143,8 +145,11 @@ export class AutoMatchManager {
     });
 
     if (action === "confirm") {
-      context.commit(candidate.index);
+      // Confirm opens the result in a new tab: auto match acts without a key
+      // press, so it must not replace the note the user is reading.
+      context.commitInNewTab(candidate.index);
       this.unwatch(context.id);
+      this.deps.onAutoConfirm(candidate.text);
       return true;
     }
 

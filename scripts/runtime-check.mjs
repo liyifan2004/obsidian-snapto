@@ -218,7 +218,7 @@ if (EXPECT) {
     const opened = await ev(
       `(async () => {
          window.dispatchEvent(new KeyboardEvent("keydown", {
-           key: "${target + 1}", code: "Digit${target + 1}", ctrlKey: true, bubbles: true, cancelable: true
+           key: "${target + 1}", code: "Digit${target + 1}", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true
          }));
          await new Promise((resolve) => setTimeout(resolve, 400));
          return { active: app.workspace.getActiveFile()?.basename ?? null, closed: !document.querySelector(".prompt") };
@@ -468,7 +468,7 @@ if (popoverReady.ok) {
     withoutAutoMatch,
   );
 
-  // Leave the field in a state the Ctrl+2 check can use.
+  // Leave the field in a state the Ctrl+Shift+2 check can use.
   await ev(
     `(async () => {
        const input = document.querySelector(".metadata-property-key-input");
@@ -480,7 +480,7 @@ if (popoverReady.ok) {
      })()`,
   );
 
-  // Ctrl+2 must pick the second suggestion, creating that property row.
+  // Ctrl+Shift+2 must pick the second suggestion, creating that property row.
   // The candidate list is read now, not reused from the three-keystroke snapshot:
   // the A/B block above changed the query since then.
   const afterAutoMatch = await ev(
@@ -519,7 +519,7 @@ if (popoverReady.ok) {
      };
          const expected = pick(p)?.getCandidates()[1]?.text ?? null;
          const evt = new KeyboardEvent("keydown", {
-           key: "2", code: "Digit2", ctrlKey: true, bubbles: true, cancelable: true,
+           key: "2", code: "Digit2", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
          });
          window.dispatchEvent(evt);
          await new Promise((resolve) => setTimeout(resolve, 500));
@@ -536,7 +536,7 @@ if (popoverReady.ok) {
       detail: { reason: "fewer than two candidates after the auto-match probe", candidates: afterAutoMatch.candidates },
     };
   }
-  record("Ctrl+2 picked the second suggestion", ctrlResult.pass, ctrlResult.detail);
+  record("Ctrl+Shift+2 picked the second suggestion", ctrlResult.pass, ctrlResult.detail);
 
   await ev(`(() => {
     const input = document.querySelector(".metadata-property-key-input");
