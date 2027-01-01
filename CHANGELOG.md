@@ -40,10 +40,20 @@ a result list.
 - **Result badges follow native hotkey styling**: `kbd` elements using the
   `--hotkey-*` tokens (`--hotkey-background`, `--hotkey-radius`,
   `--hotkey-corner-shape`, `--hotkey-font`, `--hotkey-font-size`, padding
-  `2px 6px`) with a higher-contrast focus border instead of the old
-  transparent box with a nearly invisible border. Digits are painted from
-  `data-digit` by CSS, so a hidden badge no longer adds a digit to the row's
-  `textContent`. Spacing now uses `--size-4-2`.
+  `2px 6px`) with a stronger ring (`color-mix` of `--text-normal` at 50%)
+  instead of the old transparent box with a nearly invisible border. Digits
+  are painted from `data-digit` by CSS, so a hidden badge no longer adds a
+  digit to the row's `textContent`. Spacing now uses `--size-4-2`.
+- **The auto-match row flash also tints the row background** for its 900 ms
+  duration, so the selected-row highlight is visible where it was previously
+  only a 1.16–1.20:1 change.
+- **Restore default settings reads in a darker accent on light themes**:
+  the light-theme label uses the theme accent hue at 82% lightness
+  (`hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) * 0.82))`)
+  instead of `--text-accent`, lifting contrast from 3.75:1 to above 4.5:1
+  against light cards; dark theme already passed and is unchanged.
+- **Notices share one attribution prefix**: `SnapTo:` / `SnapTo：` on every
+  notice and status bar item, including auto confirm and the takeover notice.
 - **Settings page vocabulary follows the interfaces users see**: "Scenes"
   became "Where SnapTo works" placed together with "Diagnostics" on an
   "Advanced" sub-page; rows read `Quick switcher (⌘O)`, `Command palette (⌘P)`,

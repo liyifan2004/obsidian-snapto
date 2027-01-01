@@ -85,6 +85,9 @@ describe("SnapToSettingTab", () => {
 
     for (const group of groupsOf(tab.getSettingDefinitions())) {
       for (const item of group.items ?? []) {
+        // Intros are the control-less render rows whose name is empty; the
+        // reset row also uses render and is not an intro.
+        if (!("name" in item) || item.name !== "") continue;
         const render = (item as SettingDefinitionRender).render;
         if (typeof render !== "function") continue;
         const setting = { setName: vi.fn(), setDesc: vi.fn() };
@@ -240,6 +243,14 @@ describe("SnapToSettingTab", () => {
     const { tab, settings, onSettingsChanged, saveSettings } = makeTab();
     settings.delayMs = 500;
     settings.showSignals = false;
+
+    const definitions = tab.getSettingDefinitions();
+    const general = definitions[0];
+    expect(general && isGroup(general) ? general.cls : undefined).toBe("snapto-settings-general");
+    const resetItem = groupsOf(definitions)
+      .flatMap((group) => group.items ?? [])
+      .find((item) => "name" in item && item.name === t("resetName"));
+    expect(resetItem && "action" in resetItem && typeof resetItem.action).toBe("function");
 
     await tab.resetToDefaults();
 

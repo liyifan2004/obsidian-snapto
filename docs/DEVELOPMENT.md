@@ -116,7 +116,7 @@ If a wrapper shape changes, `detectModalScene` misclassifies and the scene toggl
 
 ## Layout rules
 
-- Style only `.snapto-*` classes. Never style `.suggestion-item` or other core classes; adding a plugin-owned class to a row (`.snapto-auto-target`) is allowed, styling the host class is not.
+- Prefer `.snapto-*` classes. Never style `.suggestion-item` or other core classes; adding a plugin-owned class to a row (`.snapto-auto-target`) is allowed, styling the host class is not. When the host exposes no class hook, a core selector may appear only as a descendant of a plugin-owned scope (for example `.snapto-settings-general .setting-item.mod-action ...`, `.prompt-instruction.snapto-instruction`) so the rule cannot leak to other plugins or settings pages.
 - Native structures may be reused for markup (`.prompt-instruction` inside `.prompt-instructions`), always paired with a plugin class for overrides and cleanup.
 - No `.style.` assignment in TypeScript; use CSS classes (`setCssProps` for genuinely dynamic values).
 - No `innerHTML`. `createEl` / `createSpan` only.

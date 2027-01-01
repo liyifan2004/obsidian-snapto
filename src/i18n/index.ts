@@ -99,17 +99,17 @@ const en = {
 
   resetName: "Restore default settings",
   resetDesc: "Reset every SnapTo setting to its default. You can undo right after.",
-  resetDone: "SnapTo: settings restored to defaults.",
+  resetDone: "SnapTo: Settings restored to defaults.",
 
   noticeAutoMatchOn: "SnapTo: Auto match on.",
   noticeAutoMatchOff: "SnapTo: Auto match off.",
-  noticeTakeover: "SnapTo is taking over exact matching. You can turn it off in settings.",
+  noticeTakeover: "SnapTo: Taking over exact matching. You can turn it off in settings.",
   noticeTie:
     'SnapTo: {count} results match equally well, so nothing moved. Change "Several equally good matches" in settings to pick one.',
   noticeNoContext: "SnapTo: No search list is open. Press {open} or {palette} first, then run this command.",
   noticeNoMatch:
     "SnapTo: No result matches the current query. Try a shorter query or lower the minimum match strength.",
-  noticeAutoConfirm: 'SnapTo opened "{title}" in a new tab (auto confirm).',
+  noticeAutoConfirm: 'SnapTo: Opened "{title}" in a new tab (auto confirm).',
   statusAutoMatchOff: "SnapTo: Auto match off",
   undo: "Undo",
   promptHintPurpose: "open the result with that number",
@@ -215,12 +215,12 @@ const zh: Record<keyof typeof en, string> = {
 
   noticeAutoMatchOn: "SnapTo：自动匹配已开启。",
   noticeAutoMatchOff: "SnapTo：自动匹配已关闭。",
-  noticeTakeover: "SnapTo 正在接管精确匹配，可在设置里关闭。",
+  noticeTakeover: "SnapTo：正在接管精确匹配，可在设置里关闭。",
   noticeTie:
     "SnapTo：{count} 个结果同样匹配，未移动。可在设置里把「多个结果同样匹配」改为「取匹配最强的一个」。",
   noticeNoContext: "SnapTo：没有打开搜索列表。先按 {open} 或 {palette}，再运行这条命令。",
   noticeNoMatch: "SnapTo：没有匹配当前关键词的结果。试试更短的关键词，或降低最低匹配强度。",
-  noticeAutoConfirm: "SnapTo 已在新标签页打开「{title}」（自动确认）。",
+  noticeAutoConfirm: "SnapTo：已在新标签页打开「{title}」（自动确认）。",
   statusAutoMatchOff: "SnapTo：自动匹配已关闭",
   undo: "撤销",
   promptHintPurpose: "打开对应序号的结果",

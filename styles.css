@@ -21,7 +21,7 @@
   border-radius: var(--hotkey-radius);
   corner-shape: var(--hotkey-corner-shape);
   background-color: var(--hotkey-background);
-  box-shadow: inset 0 0 0 1px var(--background-modifier-border-focus);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--text-normal) 50%, transparent);
   color: var(--text-normal);
   font-family: var(--hotkey-font);
   font-size: var(--hotkey-font-size);
@@ -66,6 +66,14 @@ body.snapto-modifier-down .prompt-instruction.snapto-instruction {
   font-size: var(--font-ui-smaller);
 }
 
+/* Native action rows colour their label with --text-accent; on light cards
+ * that measures 3.75:1. Darken the same theme accent hue to reach >= 4.5:1
+ * without hardcoding a colour. Scoped under the plugin-owned group class so
+ * no other settings page is affected. */
+.theme-light .snapto-settings-general .setting-item.mod-action .setting-item-name {
+  color: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) * 0.82));
+}
+
 .snapto-auto-target {
   animation: snapto-auto-target 900ms ease-out;
 }
@@ -74,9 +82,11 @@ body.snapto-modifier-down .prompt-instruction.snapto-instruction {
   0%,
   55% {
     box-shadow: inset 2px 0 0 0 var(--text-accent);
+    background-color: color-mix(in oklch, var(--interactive-accent) 22%, var(--background-modifier-hover));
   }
   100% {
     box-shadow: inset 2px 0 0 0 transparent;
+    background-color: var(--background-modifier-hover);
   }
 }
 
@@ -88,5 +98,6 @@ body.snapto-modifier-down .prompt-instruction.snapto-instruction {
   .snapto-auto-target {
     animation: none;
     box-shadow: inset 2px 0 0 0 var(--text-accent);
+    background-color: color-mix(in oklch, var(--interactive-accent) 22%, var(--background-modifier-hover));
   }
 }

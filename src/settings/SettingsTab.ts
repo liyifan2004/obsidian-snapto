@@ -183,6 +183,7 @@ export class SnapToSettingTab extends PluginSettingTab {
     return [
       {
         type: "group",
+        cls: "snapto-settings-general",
         heading: t("headingGeneral"),
         items: [
           intro(t("generalDesc")),
