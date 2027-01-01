@@ -8,6 +8,8 @@ import {
 } from "obsidian";
 import { t } from "../i18n";
 import type { MatchLevel, SceneId } from "../types";
+import { chordTokens, modShortcut } from "../ui/Chord";
+import { showUndoNotice } from "../ui/NoticeAction";
 import {
   ACTION_VALUES,
   DELAY_MAX_MS,
@@ -17,6 +19,7 @@ import {
   NUMBER_DISPLAY_VALUES,
   POLICY_VALUES,
   SCENE_IDS,
+  normalizeSettings,
   type SnapToSettings,
 } from "./DefaultSettings";
 import { readSettingByKey, sceneControlKey, writeSettingByKey } from "./SettingControls";
@@ -45,13 +48,61 @@ function optionsFor<V extends string>(
   return options;
 }
 
+interface TemplateSlot {
+  kind: "code" | "kbd";
+  values: string[];
+}
+
+/**
+ * Build a description fragment from a template with `{name}` placeholders.
+ *
+ * Literal examples become `code` elements and shortcut chords become `kbd`
+ * elements, using Obsidian's native inline styles instead of visible Markdown
+ * backticks or plain text keys.
+ */
+function templateFragment(template: string, slots: Record<string, TemplateSlot>): DocumentFragment {
+  const fragment = createFragment();
+  const pattern = /\{(\w+)\}/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null = pattern.exec(template);
+  while (match !== null) {
+    if (match.index > cursor) {
+      fragment.appendChild(activeDocument.createTextNode(template.slice(cursor, match.index)));
+    }
+    const name = match[1] ?? "";
+    const slot = slots[name];
+    if (!slot) {
+      fragment.appendChild(activeDocument.createTextNode(match[0]));
+    } else if (slot.kind === "code") {
+      for (const value of slot.values) fragment.appendChild(createEl("code", { text: value }));
+    } else {
+      slot.values.forEach((value, index) => {
+        if (index > 0) fragment.appendChild(activeDocument.createTextNode(" "));
+        fragment.appendChild(createEl("kbd", { text: value }));
+      });
+    }
+    cursor = pattern.lastIndex;
+    match = pattern.exec(template);
+  }
+  if (cursor < template.length) {
+    fragment.appendChild(activeDocument.createTextNode(template.slice(cursor)));
+  }
+  return fragment;
+}
+
 /** Scene captions live here so the settings page owns its own vocabulary. */
 function sceneLabels(scene: SceneId): { name: string; desc: string } {
   switch (scene) {
     case "quick-switcher":
-      return { name: t("sceneQuickSwitcher"), desc: t("sceneQuickSwitcherDesc") };
+      return {
+        name: t("sceneQuickSwitcher", { key: modShortcut("O") }),
+        desc: t("sceneQuickSwitcherDesc"),
+      };
     case "command-palette":
-      return { name: t("sceneCommandPalette"), desc: t("sceneCommandPaletteDesc") };
+      return {
+        name: t("sceneCommandPalette", { key: modShortcut("P") }),
+        desc: t("sceneCommandPaletteDesc"),
+      };
     case "plugin-modal":
       return { name: t("scenePluginModal"), desc: t("scenePluginModalDesc") };
     case "editor-suggest":
@@ -68,22 +119,19 @@ function sceneLabels(scene: SceneId): { name: string; desc: string } {
  * control-less row that shows the text as its description. It is kept out of
  * settings search: it explains the group, it is not a setting.
  */
-function intro(text: string): SettingDefinition {
+function intro(content: string | DocumentFragment): SettingDefinition {
   return {
-    name: text,
+    name: "",
     searchable: false,
     render: (setting: Setting) => {
       setting.setName("");
-      setting.setDesc(text);
+      // A fragment is consumed when appended; clone it so a re-render of the
+      // same definition does not produce an empty description.
+      setting.setDesc(
+        typeof content === "string" ? content : (content.cloneNode(true) as DocumentFragment),
+      );
     },
   };
-}
-
-function validateDelay(value: number): string | void {
-  if (!Number.isFinite(value) || value < DELAY_MIN_MS || value > DELAY_MAX_MS) {
-    return t("delayInvalid", { min: DELAY_MIN_MS, max: DELAY_MAX_MS });
-  }
-  return undefined;
 }
 
 export class SnapToSettingTab extends PluginSettingTab {
@@ -102,12 +150,40 @@ export class SnapToSettingTab extends PluginSettingTab {
     if (!writeSettingByKey(this.host.settings, key, value)) return;
     this.host.onSettingsChanged();
     await this.host.saveSettings();
+    // The chord is written into the quick-select intro and the Shift row.
+    if (key === "modifier" || key === "requireShift") {
+      this.update();
+    }
+    this.refreshDomState();
+  }
+
+  /** Restore every setting to its default, with an immediate Undo notice. */
+  async resetToDefaults(): Promise<void> {
+    const snapshot = normalizeSettings(this.host.settings);
+    Object.assign(this.host.settings, normalizeSettings(null));
+    this.host.onSettingsChanged();
+    await this.host.saveSettings();
+    this.update();
+    this.refreshDomState();
+    showUndoNotice(t("resetDone"), t("undo"), () => {
+      Object.assign(this.host.settings, snapshot);
+      this.host.onSettingsChanged();
+      void this.host.saveSettings();
+      this.update();
+      this.refreshDomState();
+    });
   }
 
   getSettingDefinitions(): SettingDefinitionItem[] {
+    const settings = this.host.settings;
+    const onChord = chordTokens(settings.modifier, true);
+    const offChord = chordTokens(settings.modifier, false);
+    const currentChord = chordTokens(settings.modifier, settings.requireShift);
+
     return [
       {
         type: "group",
+        cls: "snapto-settings-general",
         heading: t("headingGeneral"),
         items: [
           intro(t("generalDesc")),
@@ -115,6 +191,11 @@ export class SnapToSettingTab extends PluginSettingTab {
             name: t("autoMatchName"),
             desc: t("autoMatchDesc"),
             control: { type: "toggle", key: "autoMatchEnabled" },
+          },
+          {
+            name: t("signalsName"),
+            desc: t("signalsDesc"),
+            control: { type: "toggle", key: "showSignals" },
           },
           {
             name: t("autoMatchActionName"),
@@ -130,18 +211,18 @@ export class SnapToSettingTab extends PluginSettingTab {
           {
             name: t("notifyAutoConfirmName"),
             desc: t("notifyAutoConfirmDesc"),
+            visible: () => this.host.settings.autoMatchAction === "confirm",
             control: { type: "toggle", key: "notifyAutoConfirm" },
           },
           {
             name: t("delayName"),
             desc: t("delayDesc"),
             control: {
-              type: "number",
+              type: "slider",
               key: "delayMs",
               min: DELAY_MIN_MS,
               max: DELAY_MAX_MS,
               step: 100,
-              validate: validateDelay,
             },
           },
           {
@@ -173,12 +254,20 @@ export class SnapToSettingTab extends PluginSettingTab {
               }),
             },
           },
+          {
+            name: t("resetName"),
+            desc: t("resetDesc"),
+            action: () => {
+              void this.resetToDefaults();
+            },
+          },
         ],
       },
       {
         type: "group",
         heading: t("headingQuickSelect"),
         items: [
+          intro(templateFragment(t("quickSelectDesc"), { chord: { kind: "kbd", values: currentChord } })),
           {
             name: t("numberDisplayName"),
             desc: t("numberDisplayDesc"),
@@ -221,24 +310,12 @@ export class SnapToSettingTab extends PluginSettingTab {
           },
           {
             name: t("requireShiftName"),
-            desc: t("requireShiftDesc"),
+            desc: templateFragment(t("requireShiftDesc"), {
+              on: { kind: "kbd", values: onChord },
+              off: { kind: "kbd", values: offChord },
+            }),
             control: { type: "toggle", key: "requireShift" },
           },
-        ],
-      },
-      {
-        type: "group",
-        heading: t("headingScenes"),
-        items: [
-          intro(t("scenesDesc")),
-          ...SCENE_IDS.map((scene) => {
-            const labels = sceneLabels(scene);
-            return {
-              name: labels.name,
-              desc: labels.desc,
-              control: { type: "toggle" as const, key: sceneControlKey(scene) },
-            };
-          }),
         ],
       },
       {
@@ -253,24 +330,52 @@ export class SnapToSettingTab extends PluginSettingTab {
           },
           {
             name: t("ignoreCaseName"),
-            desc: t("ignoreCaseDesc"),
+            desc: templateFragment(t("ignoreCaseDesc"), {
+              a: { kind: "code", values: ["Note"] },
+              b: { kind: "code", values: ["note"] },
+            }),
             control: { type: "toggle", key: "ignoreCase" },
           },
           {
             name: t("ignoreSeparatorsName"),
-            desc: t("ignoreSeparatorsDesc"),
+            desc: templateFragment(t("ignoreSeparatorsDesc"), {
+              a: { kind: "code", values: ["my-note"] },
+              b: { kind: "code", values: ["my note"] },
+            }),
             control: { type: "toggle", key: "ignoreSeparators" },
           },
         ],
       },
       {
-        type: "group",
-        heading: t("headingAdvanced"),
+        type: "page",
+        name: t("headingAdvanced"),
+        desc: t("advancedDesc"),
         items: [
           {
-            name: t("debugName"),
-            desc: t("debugDesc"),
-            control: { type: "toggle", key: "debug" },
+            type: "group",
+            heading: t("headingWhere"),
+            items: [
+              intro(t("scenesDesc")),
+              ...SCENE_IDS.map((scene) => {
+                const labels = sceneLabels(scene);
+                return {
+                  name: labels.name,
+                  desc: labels.desc,
+                  control: { type: "toggle" as const, key: sceneControlKey(scene) },
+                };
+              }),
+            ],
+          },
+          {
+            type: "group",
+            heading: t("headingDiagnostics"),
+            items: [
+              {
+                name: t("debugName"),
+                desc: t("debugDesc"),
+                control: { type: "toggle", key: "debug" },
+              },
+            ],
           },
         ],
       },

@@ -103,12 +103,18 @@ describe("normalizeSettings", () => {
     const settings = normalizeSettings(null);
     expect(settings.requireShift).toBe(true);
     expect(settings.notifyAutoConfirm).toBe(true);
+    expect(settings.showSignals).toBe(true);
   });
 
-  it("keeps an explicit shift or notice choice from an older file", () => {
-    const settings = normalizeSettings({ requireShift: false, notifyAutoConfirm: false });
+  it("keeps an explicit shift, notice or signal choice from an older file", () => {
+    const settings = normalizeSettings({
+      requireShift: false,
+      notifyAutoConfirm: false,
+      showSignals: false,
+    });
     expect(settings.requireShift).toBe(false);
     expect(settings.notifyAutoConfirm).toBe(false);
+    expect(settings.showSignals).toBe(false);
   });
 
   it("builds the shortcut chord from the modifier and the Shift flag", () => {

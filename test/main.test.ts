@@ -5,7 +5,9 @@ import type { SearchContextManager } from "../src/core/SearchContextManager";
 import type { ShortcutManager } from "../src/core/ShortcutManager";
 import type { SurfaceBinder } from "../src/core/SurfaceBinder";
 import type { SnapToSettings } from "../src/settings/DefaultSettings";
-import type { SuggestionListLike } from "../src/core/SuggestionContext";
+import type { SuggestionContext, SuggestionListLike } from "../src/core/SuggestionContext";
+import { chordText, modShortcut } from "../src/ui/Chord";
+import { t } from "../src/i18n";
 import { Notice, SuggestModal } from "./mocks/obsidian";
 
 /**
@@ -40,6 +42,8 @@ interface FakeScope {
 interface Host {
   modal: SuggestModal;
   list: SuggestionListLike;
+  prompt: HTMLElement;
+  instructions: HTMLElement;
   container: HTMLElement;
   scope: FakeScope;
   values: unknown[];
@@ -63,8 +67,11 @@ function fakeScope(): FakeScope {
 }
 
 function makeHost(titles: string[], kind: "file" | "generic" = "file"): Host {
-  const container = createEl("div", { cls: "prompt-results" });
-  document.body.appendChild(container);
+  const modalContainer = createEl("div", { cls: "modal-container" });
+  document.body.appendChild(modalContainer);
+  const prompt = modalContainer.createEl("div", { cls: "prompt" });
+  const instructions = prompt.createEl("div", { cls: "prompt-instructions" });
+  const container = prompt.createEl("div", { cls: "prompt-results" });
 
   const values: unknown[] = [];
   for (const title of titles) {
@@ -93,13 +100,14 @@ function makeHost(titles: string[], kind: "file" | "generic" = "file"): Host {
 
   const scope = fakeScope();
   const modal = new SuggestModal();
+  modal.modalEl = prompt;
   const target = modal as unknown as Record<string, unknown>;
   target.chooser = list;
   target.resultContainerEl = container;
   target.inputEl = createEl("input");
   target.scope = scope;
 
-  return { modal, list, container, scope, values, committed };
+  return { modal, list, prompt, instructions, container, scope, values, committed };
 }
 
 async function boot(): Promise<{ plugin: SnapToPlugin; internals: Internals }> {
@@ -110,6 +118,47 @@ async function boot(): Promise<{ plugin: SnapToPlugin; internals: Internals }> {
 
 function badgeCount(host: Host): number {
   return host.container.querySelectorAll(".snapto-index").length;
+}
+
+/**
+ * A minimal live context for command-targeting tests.
+ *
+ * Prompt modals no longer stack, but popovers and other surfaces can still be
+ * live beside a prompt; these fakes let the selection rules be exercised
+ * without opening two native prompt panels.
+ */
+function fakeContext(
+  id: string,
+  scene: "quick-switcher" | "plugin-modal",
+  titles: string[],
+  query: string,
+): SuggestionContext & { selected: number } {
+  const container = createEl("div");
+  document.body.appendChild(container);
+  let selected = 0;
+  const context = {
+    id,
+    scene,
+    host: {},
+    containerEl: container,
+    inputEl: null,
+    getQuery: () => query,
+    getCandidates: () => titles.map((text, index) => ({ index, text, raw: text })),
+    getSelectableRows: () => titles.map((_, index) => ({ index, row: undefined })),
+    getSelectedIndex: () => selected,
+    setSelectedIndex: (next: number) => {
+      selected = next;
+    },
+    commit: vi.fn(),
+    commitInNewTab: vi.fn(),
+    isAlive: () => container.isConnected,
+    wasManuallyMoved: () => false,
+    noteManualNavigation: () => {},
+    get selected() {
+      return selected;
+    },
+  };
+  return context as unknown as SuggestionContext & { selected: number };
 }
 
 function command(internals: Internals, id: string) {
@@ -129,6 +178,7 @@ afterEach(() => {
   active = null;
   document.body.textContent = "";
   Notice.messages.length = 0;
+  Notice.instances.length = 0;
 });
 
 describe("plugin orchestration", () => {
@@ -173,19 +223,40 @@ describe("plugin orchestration", () => {
     expect(internals.autoMatch.count()).toBe(1);
   });
 
-  it("refuses number commands while the scene is off", async () => {
+  it("keeps one prompt panel open at a time", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
-    const host = makeHost(["Alpha", "Beta"]);
-    host.modal.open();
+    const switcher = makeHost(["Meeting"], "file");
+    switcher.modal.open();
+    expect(switcher.modal.closeCount).toBe(0);
+    expect(internals.contexts.size()).toBe(1);
 
-    expect(command(internals, "select-result-1").checkCallback?.(false)).toBe(true);
+    const palette = makeHost(["SnapTo: Toggle auto match"], "generic");
+    palette.modal.open();
 
-    internals.settings.scenes["quick-switcher"].enabled = false;
-    internals.onSettingsChanged();
+    // The old prompt is closed before the new one opens, so two panels can
+    // never stack and clip each other.
+    expect(switcher.modal.closeCount).toBe(1);
+    expect(palette.modal.closeCount).toBe(0);
+    expect(internals.contexts.size()).toBe(1);
+    expect(internals.contexts.all()[0]?.host).toBe(palette.modal);
 
-    expect(command(internals, "select-result-1").checkCallback?.(false)).toBe(false);
-    expect(command(internals, "select-result-1").checkCallback?.(true)).toBe(false);
+    // Reopening the same modal does not close itself.
+    palette.modal.open();
+    expect(palette.modal.closeCount).toBe(0);
+    expect(internals.contexts.size()).toBe(1);
+  });
+
+  it("registers only the two commands that do not target the palette itself", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const owner = internals as unknown as { commands: Array<{ id: string }> };
+
+    expect(owner.commands.map((entry) => entry.id)).toEqual([
+      "match-now",
+      "toggle-auto-match",
+    ]);
+    expect(owner.commands.some((entry) => entry.id.startsWith("select-result"))).toBe(false);
   });
 
   it("does not commit from match-now while the scene is off", async () => {
@@ -328,6 +399,46 @@ describe("plugin orchestration", () => {
     expect(badgeCount(host)).toBe(2);
   });
 
+  it("adds the plugin shortcut to native prompt instructions only while rows are selectable", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Alpha", "Beta"]);
+    host.modal.open();
+
+    let hint = host.instructions.querySelector<HTMLElement>(".snapto-instruction");
+    expect(hint).not.toBeNull();
+    expect(hint?.querySelector(".prompt-instruction-command")?.textContent).toBe(
+      chordText("Mod", true),
+    );
+    expect(hint?.classList.contains("is-always")).toBe(false);
+
+    internals.settings.numberDisplay = "always";
+    internals.onSettingsChanged();
+    hint = host.instructions.querySelector<HTMLElement>(".snapto-instruction");
+    expect(hint?.classList.contains("is-always")).toBe(true);
+
+    // The host may clear its instruction container; the next reconcile puts
+    // our row back without doubling it.
+    host.instructions.textContent = "";
+    host.modal.open();
+    expect(host.instructions.querySelectorAll(".snapto-instruction")).toHaveLength(1);
+
+    // Placeholder-only list: no selectable row, no shortcut promise.
+    host.container.textContent = "";
+    const row = host.container.createEl("div", { cls: "suggestion-item" });
+    row.createEl("div", { cls: "suggestion-content" }).createEl("div", {
+      cls: "suggestion-title",
+      text: "zzz",
+    });
+    row.createEl("div", { cls: "suggestion-aux" }).appendChild(
+      createSpan({ cls: "suggestion-action", text: "press Enter to create" }),
+    );
+    (host.list as { values?: unknown[] }).values = [null];
+    host.modal.open();
+
+    expect(host.instructions.querySelector(".snapto-instruction")).toBeNull();
+  });
+
   it("keeps a disabled scene disabled when its list goes empty", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
@@ -390,7 +501,11 @@ describe("plugin orchestration", () => {
     for (let i = 0; i < selectable.length; i += 1) {
       const row = selectable[i]?.row;
       const badge = row?.querySelector(".snapto-index");
-      expect(badge?.textContent).toBe(String(i + 1));
+      expect(badge?.tagName).toBe("KBD");
+      expect(badge?.getAttribute("data-digit")).toBe(String(i + 1));
+      // The digit is painted by CSS from the attribute, so the row's textContent
+      // stays free of plugin digits for third-party readers.
+      expect(badge?.textContent).toBe("");
       // The digit mirrors a keyboard shortcut; a screen reader must not read
       // it as part of the row title.
       expect(badge?.getAttribute("aria-hidden")).toBe("true");
@@ -458,45 +573,37 @@ describe("plugin orchestration", () => {
     expect(badges[0]?.parentElement?.textContent).toContain("Alpha");
   });
 
-  it("skips a disabled surface stacked above an enabled one", async () => {
+  it("reaches past a disabled surface to the enabled one", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
 
-    const enabled = makeHost(["Alpha"], "file");
-    enabled.modal.open();
-
-    // Disable the generic modal scene, then stack such a surface on top.
+    const enabled = fakeContext("enabled", "quick-switcher", ["Alpha", "Beta"], "Beta");
+    const disabled = fakeContext("disabled", "plugin-modal", ["Beta", "Gamma"], "Gamma");
     internals.settings.scenes["plugin-modal"].enabled = false;
-    const disabled = makeHost(["Beta"], "generic");
-    disabled.modal.open();
-
-    expect(internals.contexts.size()).toBe(2);
+    internals.contexts.add(enabled);
+    internals.contexts.add(disabled);
 
     // Commands must reach past the disabled surface to the enabled one.
-    expect(command(internals, "select-result-1").checkCallback?.(true)).toBe(true);
-    command(internals, "select-result-1").checkCallback?.(false);
+    command(internals, "match-now").callback?.();
 
-    expect(enabled.committed).toHaveLength(1);
-    expect(disabled.committed).toHaveLength(0);
+    expect(enabled.selected).toBe(1);
+    expect(disabled.selected).toBe(0);
   });
 
   it("skips a surface with no results when choosing where a command goes", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
 
-    const ready = makeHost(["Alpha"]);
-    ready.modal.open();
+    const ready = fakeContext("ready", "quick-switcher", ["Alpha", "Beta"], "Beta");
+    const empty = fakeContext("empty", "quick-switcher", [], "");
+    internals.contexts.add(ready);
+    internals.contexts.add(empty);
 
-    // A surface that is open but showing "no results" cannot answer anything.
-    const empty = makeHost([]);
-    empty.modal.open();
-    expect(internals.contexts.size()).toBe(2);
+    command(internals, "match-now").callback?.();
 
-    expect(command(internals, "select-result-1").checkCallback?.(true)).toBe(true);
-    command(internals, "select-result-1").checkCallback?.(false);
-
-    expect(ready.committed).toHaveLength(1);
-    expect(empty.committed).toHaveLength(0);
+    expect(ready.selected).toBe(1);
+    expect(empty.selected).toBe(0);
+    expect(Notice.messages.some((message) => message.includes("No result"))).toBe(false);
   });
 
   it("prunes dead surfaces before reconciling on a settings change", async () => {
@@ -543,6 +650,114 @@ describe("plugin orchestration", () => {
     host.modal.open();
 
     expect(host.scope.handlers[0]?.modifiers).toEqual(["Mod"]);
+  });
+
+  it("attributes the first highlight move once and flashes the target row", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Alpha", "Beta"]);
+    host.modal.open();
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Beta";
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(true);
+
+    expect(Notice.messages).toEqual([t("noticeTakeover")]);
+    const rows = host.container.querySelectorAll<HTMLElement>(".suggestion-item");
+    expect(rows[1]?.classList.contains("snapto-auto-target")).toBe(true);
+    expect(rows[0]?.classList.contains("snapto-auto-target")).toBe(false);
+
+    // A later move flashes again, but the takeover notice is shown only once.
+    input.value = "Alpha";
+    expect(internals.autoMatch.runNow(context!)).toBe(true);
+    expect(Notice.messages).toHaveLength(1);
+    expect(rows[0]?.classList.contains("snapto-auto-target")).toBe(true);
+  });
+
+  it("explains a tie that leaves the highlight where it was, once", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Note A", "Note B"]);
+    host.modal.open();
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Note";
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(false);
+    expect(Notice.messages).toEqual([t("noticeTie", { count: 2 })]);
+
+    internals.autoMatch.runNow(context!);
+    expect(Notice.messages).toHaveLength(1);
+  });
+
+  it("stays silent when on-screen signals are switched off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    internals.settings.showSignals = false;
+    const host = makeHost(["Note A", "Note B"]);
+    host.modal.open();
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Note";
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(false);
+    expect(Notice.messages).toHaveLength(0);
+
+    const statusBar = (plugin as unknown as { statusBarItems: HTMLElement[] }).statusBarItems[0];
+    internals.settings.autoMatchEnabled = false;
+    internals.onSettingsChanged();
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+  });
+
+  it("shows a status bar item only while auto match is off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const statusBar = (plugin as unknown as { statusBarItems: HTMLElement[] }).statusBarItems[0];
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+
+    command(internals, "toggle-auto-match").callback?.();
+    expect(internals.settings.autoMatchEnabled).toBe(false);
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(false);
+    expect(statusBar?.textContent).toBe(t("statusAutoMatchOff"));
+    expect(statusBar?.querySelector(".snapto-status-label")?.textContent).toBe(
+      t("statusAutoMatchOff"),
+    );
+
+    statusBar?.click();
+    expect(internals.settings.autoMatchEnabled).toBe(true);
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+    // Hidden means empty too, so the host's :empty rule hides it even if a
+    // theme outranks our class.
+    expect(statusBar?.textContent).toBe("");
+  });
+
+  it("offers undo when the toggle command turns auto match off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+
+    command(internals, "toggle-auto-match").callback?.();
+    expect(internals.settings.autoMatchEnabled).toBe(false);
+
+    const notice = Notice.instances[Notice.instances.length - 1];
+    expect(notice?.messageEl.textContent).toContain(t("noticeAutoMatchOff"));
+    const undo = notice?.messageEl.querySelector<HTMLButtonElement>(".snapto-notice-action");
+    expect(undo).not.toBeNull();
+
+    undo?.click();
+    expect(internals.settings.autoMatchEnabled).toBe(true);
+    expect(notice?.hidden).toBe(true);
+  });
+
+  it("tells the user how to open a search list when match-now has none", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+
+    command(internals, "match-now").callback?.();
+
+    expect(Notice.messages[0]).toBe(
+      t("noticeNoContext", { open: modShortcut("O"), palette: modShortcut("P") }),
+    );
   });
 
   it("auto confirm opens a new tab and announces which result it opened", async () => {

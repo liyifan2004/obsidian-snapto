@@ -1,5 +1,12 @@
 # Roadmap
 
+## Done (0.2.0)
+
+- Visible signals and attribution: first-takeover notice, target-row flash, tie explanation, status bar item while auto match is off, all gated by `showSignals`.
+- Nine self-referential `select-result-N` commands removed; number keys remain on the surface's own scope.
+- Badges restyled as native hotkey keycaps; digit painted from `data-digit`; native prompt instruction row added for the chord.
+- Settings page uses user-facing surface names, an Advanced sub-page for Where SnapTo works + Diagnostics, a bounded slider for idle delay, visible predicates, `code`/`kbd` descriptions and Restore default settings with Undo.
+
 ## Done (0.1.3)
 
 - Default shortcut is `Mod+Shift+1-9`; Obsidian's own "Switch to tab 1-9" is no longer overridden. `Require Shift` can be turned off for `Mod+1-9`.
@@ -35,8 +42,8 @@
 ## Next
 
 1. **Popover suggests in the wild.** `AbstractInputSuggest` and friends are wired, but no third-party surface was exercised. Pick two popular plugins that use them and re-run the runtime check.
-2. **Command alternatives for users who prefer Obsidian hotkeys.** Nine `select-result-N` commands exist; document a worked example of binding `Alt+1..9`.
-3. **Keyboard navigation of the badge state.** Today arrow keys suppress auto match for 1.2 s. A shorter, configurable value would suit fast typists.
+2. **Keyboard navigation of the badge state.** Today arrow keys suppress auto match for 1.2 s. A shorter, configurable value would suit fast typists.
+3. **Re-verify the 0.2.0 release in the app.** The Wave 2 changes were covered by unit tests; retake the screenshot set and run `scripts/runtime-check.mjs` before release.
 
 ## Later
 

@@ -1,7 +1,7 @@
 import type { AutoMatchAction, ConflictPolicy } from "../settings/DefaultSettings";
 import type { MatchOptions } from "../types";
 import { GenerationDebouncer } from "../utils/debounce";
-import { isConfidentLevel, matchAll, resolveConflict } from "./MatchEngine";
+import { isConfidentLevel, matchAll, resolveConflict, topTieCount } from "./MatchEngine";
 import type { SuggestionContext } from "./SuggestionContext";
 
 /** How long after an arrow key we refuse to move the highlight ourselves. */
@@ -28,6 +28,10 @@ export interface AutoMatchDeps {
   afterListChange(context: SuggestionContext): void;
   /** Called when auto confirm opens a result, so the user can see it happened. */
   onAutoConfirm(title: string): void;
+  /** Called after auto match moves the highlight onto a result. */
+  onHighlightMoved(context: SuggestionContext, index: number): void;
+  /** Called when an equal-best tie leaves the highlight where it was. */
+  onTie(count: number): void;
   log(message: string, ...rest: unknown[]): void;
 }
 
@@ -122,7 +126,9 @@ export class AutoMatchManager {
     );
     const winner = resolveConflict(hits, config.policy);
     if (!winner) {
-      this.deps.log("no winner", { query, hits: hits.length, policy: config.policy });
+      const tie = config.policy === "unique" ? topTieCount(hits) : 0;
+      if (tie > 1) this.deps.onTie(tie);
+      this.deps.log("no winner", { query, hits: hits.length, tie, policy: config.policy });
       return false;
     }
 
@@ -154,6 +160,7 @@ export class AutoMatchManager {
     }
 
     context.setSelectedIndex(candidate.index);
+    this.deps.onHighlightMoved(context, candidate.index);
     return true;
   }
 

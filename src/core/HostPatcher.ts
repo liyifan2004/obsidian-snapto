@@ -3,6 +3,11 @@ import { PopoverSuggest, SuggestModal } from "obsidian";
 type AnyFn = (...args: unknown[]) => unknown;
 
 export interface HostPatchHandlers {
+  /**
+   * Runs before the original `SuggestModal.open` body. Used to dismiss an
+   * already-open prompt panel so two prompts are never visible at once.
+   */
+  beforeModalOpen?(modal: unknown): void;
   onModalOpen(modal: unknown): void;
   onSuggestOpen(host: unknown): void;
 }
@@ -77,11 +82,21 @@ export class HostPatcher {
     if (this.installed) return;
     this.installed = true;
 
-    this.patch(SuggestModal.prototype, "open", (self) => handlers.onModalOpen(self));
+    this.patch(
+      SuggestModal.prototype,
+      "open",
+      (self) => handlers.onModalOpen(self),
+      handlers.beforeModalOpen ? (self) => handlers.beforeModalOpen?.(self) : undefined,
+    );
     this.patch(PopoverSuggest.prototype, "open", (self) => handlers.onSuggestOpen(self));
   }
 
-  private patch(proto: object, method: string, after: (self: unknown) => void): void {
+  private patch(
+    proto: object,
+    method: string,
+    after: (self: unknown) => void,
+    before?: (self: unknown) => void,
+  ): void {
     const target = proto as Record<string, unknown>;
     const original = target[method];
     if (typeof original !== "function") return;
@@ -92,6 +107,13 @@ export class HostPatcher {
     const entry: PatchEntry = { target, method, wrapped: null, calls: 0 };
 
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+      if (state.active && before) {
+        try {
+          before(this);
+        } catch {
+          // Never let cleanup break the host's own open().
+        }
+      }
       const result = fn.apply(this, args);
       if (!state.active) return result;
       entry.calls += 1;

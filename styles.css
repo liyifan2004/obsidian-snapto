@@ -7,28 +7,36 @@
  * rows), both of which place the badge at the end of the row without touching
  * the host's rules.
  *
- * Colours come from Obsidian theme variables so light, dark and community
- * themes all keep working.
+ * Colours and the keycap shape come from Obsidian theme variables so light,
+ * dark and community themes all keep working.
  */
 
 .snapto-index {
   float: right;
-  margin-left: 0.6em;
+  margin-inline-start: var(--size-4-2);
   align-self: center;
   min-width: 1.6em;
-  padding: 0 0.3em;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  background-color: transparent;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--hotkey-radius);
+  corner-shape: var(--hotkey-corner-shape);
+  background-color: var(--hotkey-background);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--text-normal) 50%, transparent);
   color: var(--text-normal);
-  font-family: var(--font-interface);
-  font-size: var(--font-ui-smaller);
+  font-family: var(--hotkey-font);
+  font-size: var(--hotkey-font-size);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   text-align: center;
+  white-space: nowrap;
   /* Hidden by default, but still occupying space so rows never shift. */
   opacity: 0;
   transition: opacity 120ms ease-out;
+}
+
+/* Painted from an attribute so a hidden badge adds no text to row textContent. */
+.snapto-index::before {
+  content: attr(data-digit);
 }
 
 /* Always visible for users who asked for it, or while the modifier is held. */
@@ -37,8 +45,73 @@ body.snapto-modifier-down .snapto-index {
   opacity: 1;
 }
 
+/* Native prompt-instruction row; shown while the chord is held or digits are always on. */
+.prompt-instruction.snapto-instruction {
+  display: none;
+}
+
+.prompt-instruction.snapto-instruction.is-always,
+body.snapto-modifier-down .prompt-instruction.snapto-instruction {
+  display: inline-block;
+}
+
+.snapto-status-item {
+  max-width: calc(100vw - var(--size-4-8));
+  min-width: 0;
+  margin-inline-end: var(--size-4-2);
+  overflow: hidden;
+}
+
+.snapto-status-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snapto-status-item.snapto-status-hidden {
+  display: none;
+}
+
+.snapto-notice-action {
+  margin-inline-start: var(--size-4-2);
+  padding: 0 var(--size-4-2);
+  height: auto;
+  font-size: var(--font-ui-smaller);
+}
+
+/* Native action rows colour their label with --text-accent; on light cards
+ * that measures 3.75:1. Darken the same theme accent hue to reach >= 4.5:1
+ * without hardcoding a colour. Scoped under the plugin-owned group class so
+ * no other settings page is affected. */
+.theme-light .snapto-settings-general .setting-item.mod-action .setting-item-name {
+  color: hsl(var(--accent-h), var(--accent-s), calc(var(--accent-l) * 0.82));
+}
+
+.snapto-auto-target {
+  animation: snapto-auto-target 900ms ease-out;
+}
+
+@keyframes snapto-auto-target {
+  0%,
+  55% {
+    box-shadow: inset 2px 0 0 0 var(--text-accent);
+    background-color: color-mix(in oklch, var(--interactive-accent) 22%, var(--background-modifier-hover));
+  }
+  100% {
+    box-shadow: inset 2px 0 0 0 transparent;
+    background-color: var(--background-modifier-hover);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .snapto-index {
     transition: none;
+  }
+
+  .snapto-auto-target {
+    animation: none;
+    box-shadow: inset 2px 0 0 0 var(--text-accent);
+    background-color: color-mix(in oklch, var(--interactive-accent) 22%, var(--background-modifier-hover));
   }
 }
