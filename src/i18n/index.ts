@@ -11,6 +11,10 @@ const en = {
   autoMatchName: "Auto match after typing stops",
   autoMatchDesc: "Watch the result list and act once it settles. No effect while a result is already selected by hand.",
 
+  signalsName: "Show on-screen signals",
+  signalsDesc:
+    "A first-use notice, a short flash on the row when auto match moves the highlight, a notice when a tie leaves nothing to do, and a status bar item while auto match is off. Turn this off to keep SnapTo silent.",
+
   autoMatchActionName: "When a match is found",
   autoMatchActionDesc:
     "Highlight only moves the selection cursor. Confirm selection opens the item in a new tab, so your current note stays open, and only for exact or normalized matches.",
@@ -86,11 +90,17 @@ const en = {
   debugName: "Debug logging",
   debugDesc: "Write match decisions to the developer console. Nothing leaves your machine.",
 
-  noticeAutoMatchOn: "Auto match enabled",
-  noticeAutoMatchOff: "Auto match paused",
-  noticeNoContext: "No supported search is open",
-  noticeNoMatch: "No result matches the current query",
+  noticeAutoMatchOn: "SnapTo: Auto match on.",
+  noticeAutoMatchOff: "SnapTo: Auto match off.",
+  noticeTakeover: "SnapTo is taking over exact matching. You can turn it off in settings.",
+  noticeTie:
+    'SnapTo: {count} results match equally well, so nothing moved. Change "Several equally good matches" in settings to pick one.',
+  noticeNoContext: "SnapTo: No search list is open. Press {open} or {palette} first, then run this command.",
+  noticeNoMatch:
+    "SnapTo: No result matches the current query. Try a shorter query or lower the minimum match strength.",
   noticeAutoConfirm: 'SnapTo opened "{title}" in a new tab (auto confirm).',
+  statusAutoMatchOff: "SnapTo: Auto match off",
+  undo: "Undo",
   promptHintPurpose: "open the result with that number",
 } as const;
 
@@ -103,6 +113,10 @@ const zh: Record<keyof typeof en, string> = {
 
   autoMatchName: "停止输入后自动匹配",
   autoMatchDesc: "监听结果列表，等它稳定后再动作。你已经手动选中的结果不会被改动。",
+
+  signalsName: "显示生效提示",
+  signalsDesc:
+    "首次接管时提示一次、自动匹配移动高亮时在目标行轻闪一下、并列未动作时说明原因，以及自动匹配关闭时的状态栏项。关闭后 SnapTo 不再显示这些提示。",
 
   autoMatchActionName: "匹配到结果时",
   autoMatchActionDesc:
@@ -179,11 +193,16 @@ const zh: Record<keyof typeof en, string> = {
   debugName: "调试日志",
   debugDesc: "把匹配决策写进开发者控制台。数据不会离开本机。",
 
-  noticeAutoMatchOn: "自动匹配已开启",
-  noticeAutoMatchOff: "自动匹配已暂停",
-  noticeNoContext: "当前没有受支持的搜索界面",
-  noticeNoMatch: "没有匹配当前关键词的结果",
+  noticeAutoMatchOn: "SnapTo：自动匹配已开启。",
+  noticeAutoMatchOff: "SnapTo：自动匹配已关闭。",
+  noticeTakeover: "SnapTo 正在接管精确匹配，可在设置里关闭。",
+  noticeTie:
+    "SnapTo：{count} 个结果同样匹配，未移动。可在设置里把「多个结果同样匹配」改为「取匹配最强的一个」。",
+  noticeNoContext: "SnapTo：没有打开搜索列表。先按 {open} 或 {palette}，再运行这条命令。",
+  noticeNoMatch: "SnapTo：没有匹配当前关键词的结果。试试更短的关键词，或降低最低匹配强度。",
   noticeAutoConfirm: "SnapTo 已在新标签页打开「{title}」（自动确认）。",
+  statusAutoMatchOff: "SnapTo：自动匹配已关闭",
+  undo: "撤销",
   promptHintPurpose: "打开对应序号的结果",
 };
 

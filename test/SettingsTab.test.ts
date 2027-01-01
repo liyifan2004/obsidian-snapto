@@ -69,6 +69,7 @@ describe("SnapToSettingTab", () => {
       "autoMatchEnabled",
       "autoMatchAction",
       "notifyAutoConfirm",
+      "showSignals",
       "delayMs",
       "matchLevel",
       "conflictPolicy",

@@ -31,6 +31,7 @@ export interface SnapToSettings {
   autoMatchEnabled: boolean;
   autoMatchAction: AutoMatchAction;
   notifyAutoConfirm: boolean;
+  showSignals: boolean;
   delayMs: number;
   matchLevel: MatchLevel;
   normalizeWidth: boolean;
@@ -59,6 +60,7 @@ export const DEFAULT_SETTINGS: SnapToSettings = {
   autoMatchEnabled: true,
   autoMatchAction: "highlight",
   notifyAutoConfirm: true,
+  showSignals: true,
   delayMs: 1000,
   matchLevel: "contains",
   normalizeWidth: true,
@@ -170,6 +172,7 @@ export function normalizeSettings(raw: unknown): SnapToSettings {
       source.notifyAutoConfirm,
       DEFAULT_SETTINGS.notifyAutoConfirm,
     ),
+    showSignals: pickBoolean(source.showSignals, DEFAULT_SETTINGS.showSignals),
     delayMs: pickDelay(source.delayMs, DEFAULT_SETTINGS.delayMs),
     matchLevel: pickEnum(source.matchLevel, LEVEL_VALUES, DEFAULT_SETTINGS.matchLevel),
     normalizeWidth: pickBoolean(source.normalizeWidth, DEFAULT_SETTINGS.normalizeWidth),

@@ -34,6 +34,7 @@ export class Plugin {
   manifest: unknown;
   readonly commands: CommandSpec[] = [];
   readonly settingTabs: unknown[] = [];
+  readonly statusBarItems: HTMLElement[] = [];
   private data: unknown = null;
 
   constructor(app?: unknown, manifest?: unknown) {
@@ -57,6 +58,18 @@ export class Plugin {
 
   addSettingTab(tab: unknown): void {
     this.settingTabs.push(tab);
+  }
+
+  addStatusBarItem(): HTMLElement {
+    const el = document.createElement("div");
+    el.className = "status-bar-item";
+    document.body.appendChild(el);
+    this.statusBarItems.push(el);
+    return el;
+  }
+
+  registerDomEvent(el: HTMLElement, type: string, callback: EventListener): void {
+    el.addEventListener(type, callback);
   }
 }
 
@@ -92,11 +105,35 @@ export class PluginSettingTab {
   }
 
   display(): void {}
+  update(): void {}
+  refreshDomState(): void {}
 }
 export class Notice {
   static messages: string[] = [];
-  constructor(message: string) {
-    Notice.messages.push(message);
+  static instances: Notice[] = [];
+  messageEl: HTMLElement;
+  containerEl: HTMLElement;
+  noticeEl: HTMLElement;
+  hidden = false;
+
+  constructor(message: string | DocumentFragment) {
+    const text = typeof message === "string" ? message : (message.textContent ?? "");
+    Notice.messages.push(text);
+    Notice.instances.push(this);
+    this.messageEl = document.createElement("div");
+    this.messageEl.textContent = text;
+    this.containerEl = document.createElement("div");
+    this.containerEl.appendChild(this.messageEl);
+    this.noticeEl = this.messageEl;
+  }
+
+  hide(): void {
+    this.hidden = true;
+  }
+
+  setMessage(message: string | DocumentFragment): this {
+    this.messageEl.textContent = typeof message === "string" ? message : (message.textContent ?? "");
+    return this;
   }
 }
 export class Setting {}

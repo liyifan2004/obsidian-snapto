@@ -6,7 +6,8 @@ import type { ShortcutManager } from "../src/core/ShortcutManager";
 import type { SurfaceBinder } from "../src/core/SurfaceBinder";
 import type { SnapToSettings } from "../src/settings/DefaultSettings";
 import type { SuggestionListLike } from "../src/core/SuggestionContext";
-import { chordText } from "../src/ui/Chord";
+import { chordText, modShortcut } from "../src/ui/Chord";
+import { t } from "../src/i18n";
 import { Notice, SuggestModal } from "./mocks/obsidian";
 
 /**
@@ -134,6 +135,7 @@ afterEach(() => {
   active = null;
   document.body.textContent = "";
   Notice.messages.length = 0;
+  Notice.instances.length = 0;
 });
 
 describe("plugin orchestration", () => {
@@ -546,7 +548,7 @@ describe("plugin orchestration", () => {
     command(internals, "match-now").callback?.();
 
     expect(ready.list.selectedItem).toBe(1);
-    expect(Notice.messages).toHaveLength(0);
+    expect(Notice.messages.some((message) => message.includes("No result"))).toBe(false);
   });
 
   it("prunes dead surfaces before reconciling on a settings change", async () => {
@@ -593,6 +595,108 @@ describe("plugin orchestration", () => {
     host.modal.open();
 
     expect(host.scope.handlers[0]?.modifiers).toEqual(["Mod"]);
+  });
+
+  it("attributes the first highlight move once and flashes the target row", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Alpha", "Beta"]);
+    host.modal.open();
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Beta";
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(true);
+
+    expect(Notice.messages).toEqual([t("noticeTakeover")]);
+    const rows = host.container.querySelectorAll<HTMLElement>(".suggestion-item");
+    expect(rows[1]?.classList.contains("snapto-auto-target")).toBe(true);
+    expect(rows[0]?.classList.contains("snapto-auto-target")).toBe(false);
+
+    // A later move flashes again, but the takeover notice is shown only once.
+    input.value = "Alpha";
+    expect(internals.autoMatch.runNow(context!)).toBe(true);
+    expect(Notice.messages).toHaveLength(1);
+    expect(rows[0]?.classList.contains("snapto-auto-target")).toBe(true);
+  });
+
+  it("explains a tie that leaves the highlight where it was, once", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Note A", "Note B"]);
+    host.modal.open();
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Note";
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(false);
+    expect(Notice.messages).toEqual([t("noticeTie", { count: 2 })]);
+
+    internals.autoMatch.runNow(context!);
+    expect(Notice.messages).toHaveLength(1);
+  });
+
+  it("stays silent when on-screen signals are switched off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    internals.settings.showSignals = false;
+    const host = makeHost(["Note A", "Note B"]);
+    host.modal.open();
+    const input = (host.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    input.value = "Note";
+
+    const context = internals.contexts.all()[0];
+    expect(internals.autoMatch.runNow(context!)).toBe(false);
+    expect(Notice.messages).toHaveLength(0);
+
+    const statusBar = (plugin as unknown as { statusBarItems: HTMLElement[] }).statusBarItems[0];
+    internals.settings.autoMatchEnabled = false;
+    internals.onSettingsChanged();
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+  });
+
+  it("shows a status bar item only while auto match is off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const statusBar = (plugin as unknown as { statusBarItems: HTMLElement[] }).statusBarItems[0];
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+
+    command(internals, "toggle-auto-match").callback?.();
+    expect(internals.settings.autoMatchEnabled).toBe(false);
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(false);
+    expect(statusBar?.textContent).toBe(t("statusAutoMatchOff"));
+
+    statusBar?.click();
+    expect(internals.settings.autoMatchEnabled).toBe(true);
+    expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+  });
+
+  it("offers undo when the toggle command turns auto match off", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+
+    command(internals, "toggle-auto-match").callback?.();
+    expect(internals.settings.autoMatchEnabled).toBe(false);
+
+    const notice = Notice.instances[Notice.instances.length - 1];
+    expect(notice?.messageEl.textContent).toContain(t("noticeAutoMatchOff"));
+    const undo = notice?.messageEl.querySelector<HTMLButtonElement>(".snapto-notice-action");
+    expect(undo).not.toBeNull();
+
+    undo?.click();
+    expect(internals.settings.autoMatchEnabled).toBe(true);
+    expect(notice?.hidden).toBe(true);
+  });
+
+  it("tells the user how to open a search list when match-now has none", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+
+    command(internals, "match-now").callback?.();
+
+    expect(Notice.messages[0]).toBe(
+      t("noticeNoContext", { open: modShortcut("O"), palette: modShortcut("P") }),
+    );
   });
 
   it("auto confirm opens a new tab and announces which result it opened", async () => {

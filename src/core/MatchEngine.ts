@@ -171,6 +171,14 @@ export function meetsMinLevel(level: MatchLevel, minLevel: MatchLevel): boolean 
 /** What to do when more than one candidate matches equally well. */
 export type ConflictPolicy = "unique" | "first" | "last" | "none";
 
+/** How many candidates share the strongest match level. */
+export function topTieCount(hits: readonly MatchHit[]): number {
+  const best = hits[0];
+  if (!best) return 0;
+  const bestRank = LEVEL_RANK[best.level];
+  return hits.filter((hit) => LEVEL_RANK[hit.level] === bestRank).length;
+}
+
 /**
  * Pick the single winner, or nothing.
  *

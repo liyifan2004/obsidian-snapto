@@ -5,6 +5,7 @@ import { HostPatcher } from "./core/HostPatcher";
 import { matchAll } from "./core/MatchEngine";
 import { ModifierTracker } from "./core/ModifierTracker";
 import { PromptHintRenderer } from "./core/PromptHintRenderer";
+import { RowSignal } from "./core/RowSignal";
 import { SearchContextManager } from "./core/SearchContextManager";
 import { ShortcutManager } from "./core/ShortcutManager";
 import { SurfaceBinder } from "./core/SurfaceBinder";
@@ -17,7 +18,8 @@ import { t } from "./i18n";
 import { normalizeSettings, type SnapToSettings } from "./settings/DefaultSettings";
 import { SnapToSettingTab, type SettingsHost } from "./settings/SettingsTab";
 import type { MatchOptions } from "./types";
-import { chordText } from "./ui/Chord";
+import { chordText, modShortcut } from "./ui/Chord";
+import { showUndoNotice } from "./ui/NoticeAction";
 
 const MAX_SHORTCUTS = 9;
 
@@ -28,9 +30,13 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
   private readonly shortcuts = new ShortcutManager();
   private readonly badges = new BadgeRenderer();
   private readonly hints = new PromptHintRenderer();
+  private readonly rowSignal = new RowSignal();
   private readonly patcher = new HostPatcher();
   private autoMatch: AutoMatchManager | null = null;
   private tracker: ModifierTracker | null = null;
+  private statusBarEl: HTMLElement | null = null;
+  private announcedTakeover = false;
+  private announcedTie = false;
   private readonly binder = new SurfaceBinder({
     contexts: this.contexts,
     prune: () => this.pruneDead(),
@@ -45,10 +51,23 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
       getConfig: (context) => this.buildConfig(context),
       afterListChange: (context) => this.refreshBadges(context),
       onAutoConfirm: (title) => this.announceAutoConfirm(title),
+      onHighlightMoved: (context, index) => this.announceHighlightMoved(context, index),
+      onTie: (count) => this.announceTie(count),
       log: (message, ...rest) => this.log(message, ...rest),
     });
 
     this.addSettingTab(new SnapToSettingTab(this.app, this));
+    this.statusBarEl = this.addStatusBarItem();
+    this.statusBarEl.addClass("snapto-status-item", "mod-clickable");
+    this.statusBarEl.setAttribute("role", "button");
+    this.statusBarEl.tabIndex = 0;
+    this.registerDomEvent(this.statusBarEl, "click", () => this.toggleAutoMatch());
+    this.registerDomEvent(this.statusBarEl, "keydown", (evt) => {
+      if (evt.key !== "Enter" && evt.key !== " ") return;
+      evt.preventDefault();
+      this.toggleAutoMatch();
+    });
+    this.updateStatusBar();
 
     this.patcher.install({
       onModalOpen: (modal) => this.binder.bind(modal, () => attachSuggestModal(modal)),
@@ -84,6 +103,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     this.contexts.clear();
     this.tracker?.stop();
     this.tracker = null;
+    this.rowSignal.clear();
   }
 
   // ---------------------------------------------------------------- settings
@@ -109,6 +129,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     this.pruneDead();
     this.tracker?.setModifier(this.settings.modifier, this.settings.requireShift);
     for (const context of this.contexts.all()) this.reconcile(context);
+    this.updateStatusBar();
   }
 
   /** Settings → matcher options, the only place they are derived. */
@@ -261,7 +282,12 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
       callback: () => {
         const active = this.activeEnabledContext();
         if (!active) {
-          new Notice(t("noticeNoContext"));
+          new Notice(
+            t("noticeNoContext", {
+              open: modShortcut("O"),
+              palette: modShortcut("P"),
+            }),
+          );
           return;
         }
         const matched = this.autoMatch?.runNow(active) ?? false;
@@ -281,16 +307,60 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     this.addCommand({
       id: "toggle-auto-match",
       name: t("cmdToggleAutoMatch"),
-      callback: () => {
-        this.settings.autoMatchEnabled = !this.settings.autoMatchEnabled;
-        // Same path as the settings page, so live surfaces follow immediately.
-        this.onSettingsChanged();
-        void this.saveSettings();
-        new Notice(
-          this.settings.autoMatchEnabled ? t("noticeAutoMatchOn") : t("noticeAutoMatchOff"),
-        );
-      },
+      callback: () => this.toggleAutoMatch(),
     });
+  }
+
+  private toggleAutoMatch(): void {
+    this.setAutoMatchEnabled(!this.settings.autoMatchEnabled);
+  }
+
+  private setAutoMatchEnabled(enabled: boolean, announce = true): void {
+    if (this.settings.autoMatchEnabled === enabled) return;
+    this.settings.autoMatchEnabled = enabled;
+    // Same path as the settings page, so live surfaces follow immediately.
+    this.onSettingsChanged();
+    void this.saveSettings();
+    if (!announce) return;
+    if (enabled) {
+      new Notice(t("noticeAutoMatchOn"));
+      return;
+    }
+    showUndoNotice(t("noticeAutoMatchOff"), t("undo"), () => {
+      this.setAutoMatchEnabled(true, false);
+    });
+  }
+
+  private updateStatusBar(): void {
+    const el = this.statusBarEl;
+    if (!el) return;
+    const visible = this.settings.showSignals && !this.settings.autoMatchEnabled;
+    el.toggleClass("snapto-status-hidden", !visible);
+    el.setText(t("statusAutoMatchOff"));
+    el.setAttribute("aria-label", t("statusAutoMatchOff"));
+  }
+
+  /**
+   * Attribute a highlight move to SnapTo.
+   *
+   * The row flash is local to the action; the one-time notice names the plugin
+   * and tells the user where to turn the takeover off. Both are silent when
+   * on-screen signals are disabled.
+   */
+  private announceHighlightMoved(context: SuggestionContext, index: number): void {
+    if (!this.settings.showSignals) return;
+    this.rowSignal.flash(context, index);
+    if (this.announcedTakeover) return;
+    this.announcedTakeover = true;
+    new Notice(t("noticeTakeover"));
+  }
+
+  /** Explain once per session why a tie left the highlight where it was. */
+  private announceTie(count: number): void {
+    if (!this.settings.showSignals) return;
+    if (this.announcedTie) return;
+    this.announcedTie = true;
+    new Notice(t("noticeTie", { count }));
   }
 
   /**

@@ -55,8 +55,38 @@ body.snapto-modifier-down .prompt-instruction.snapto-instruction {
   display: inline-block;
 }
 
+.snapto-status-hidden {
+  display: none;
+}
+
+.snapto-notice-action {
+  margin-inline-start: var(--size-4-2);
+  padding: 0 var(--size-4-2);
+  height: auto;
+  font-size: var(--font-ui-smaller);
+}
+
+.snapto-auto-target {
+  animation: snapto-auto-target 900ms ease-out;
+}
+
+@keyframes snapto-auto-target {
+  0%,
+  55% {
+    box-shadow: inset 2px 0 0 0 var(--text-accent);
+  }
+  100% {
+    box-shadow: inset 2px 0 0 0 transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .snapto-index {
     transition: none;
+  }
+
+  .snapto-auto-target {
+    animation: none;
+    box-shadow: inset 2px 0 0 0 var(--text-accent);
   }
 }

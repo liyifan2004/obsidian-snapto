@@ -73,13 +73,17 @@ function buildManager(config: Partial<AutoMatchConfig> = {}) {
   };
   const log = vi.fn();
   const onAutoConfirm = vi.fn();
+  const onHighlightMoved = vi.fn();
+  const onTie = vi.fn();
   const manager = new AutoMatchManager({
     getConfig: () => full,
     afterListChange: () => {},
     onAutoConfirm,
+    onHighlightMoved,
+    onTie,
     log,
   });
-  return { manager, config: full, log, onAutoConfirm };
+  return { manager, config: full, log, onAutoConfirm, onHighlightMoved, onTie };
 }
 
 describe("AutoMatchManager.runNow", () => {
@@ -144,11 +148,31 @@ describe("AutoMatchManager.runNow", () => {
   it("stays quiet when only the highlight moves", () => {
     const h = harness(["Alpha Project", "Beta Review"]);
     h.setQuery("Beta");
-    const { manager, onAutoConfirm } = buildManager();
+    const { manager, onAutoConfirm, onHighlightMoved } = buildManager();
 
     manager.runNow(h.context);
 
     expect(onAutoConfirm).not.toHaveBeenCalled();
+    expect(onHighlightMoved).toHaveBeenCalledWith(h.context, 1);
+  });
+
+  it("explains a tie that leaves the highlight alone", () => {
+    const h = harness(["Note A", "Note B"]);
+    h.setQuery("Note");
+    const { manager, onTie, onHighlightMoved } = buildManager({ policy: "unique" });
+
+    expect(manager.runNow(h.context)).toBe(false);
+    expect(onTie).toHaveBeenCalledWith(2);
+    expect(onHighlightMoved).not.toHaveBeenCalled();
+  });
+
+  it("does not report a tie when the policy picks a winner", () => {
+    const h = harness(["Note A", "Note B"]);
+    h.setQuery("Note");
+    const { manager, onTie } = buildManager({ policy: "last" });
+
+    expect(manager.runNow(h.context)).toBe(true);
+    expect(onTie).not.toHaveBeenCalled();
   });
 
   it("refuses to confirm a prefix hit", () => {

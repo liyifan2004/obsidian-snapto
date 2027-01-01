@@ -117,6 +117,11 @@ export class SnapToSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "autoMatchEnabled" },
           },
           {
+            name: t("signalsName"),
+            desc: t("signalsDesc"),
+            control: { type: "toggle", key: "showSignals" },
+          },
+          {
             name: t("autoMatchActionName"),
             desc: t("autoMatchActionDesc"),
             control: {

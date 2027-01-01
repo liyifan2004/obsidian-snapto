@@ -31,6 +31,7 @@ export function sceneControlKey(scene: SceneId): string {
 const BOOLEAN_KEYS = [
   "autoMatchEnabled",
   "notifyAutoConfirm",
+  "showSignals",
   "requireShift",
   "normalizeWidth",
   "ignoreCase",
