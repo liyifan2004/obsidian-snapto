@@ -50,6 +50,14 @@ globalThis.createDiv = function createDiv(info?: string | DomElementInfo): HTMLD
   return buildElement("div", info);
 };
 
+globalThis.createFragment = function createFragment(
+  callback?: (fragment: DocumentFragment) => void,
+): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  callback?.(fragment);
+  return fragment;
+};
+
 globalThis.createEl = function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   info?: string | DomElementInfo,
