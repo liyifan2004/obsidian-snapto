@@ -4,7 +4,7 @@
 
 ```
 src/
-├── main.ts                     wiring, settings, commands, reconcile
+├── main.ts                     wiring, settings, commands, signals, reconcile
 ├── core/
 │   ├── HostPatcher.ts          the one place Obsidian prototypes are wrapped
 │   ├── adapters/
@@ -14,19 +14,24 @@ src/
 │   ├── SearchContextManager.ts registry of live contexts, newest first
 │   ├── MatchEngine.ts          pure: normalize, classify, sort, resolve ties
 │   ├── ShortcutManager.ts      Mod+Shift+1..9 on the context's own scope
-│   ├── AutoMatchManager.ts     per-context debounce + decision
-│   ├── BadgeRenderer.ts        the 1..9 labels
+│   ├── AutoMatchManager.ts     per-context debounce + decision + action callbacks
+│   ├── BadgeRenderer.ts        the 1..9 hotkey badges
+│   ├── PromptHintRenderer.ts   one row in the native prompt instruction line
+│   ├── RowSignal.ts            brief accent bar on the auto-match target row
 │   └── ModifierTracker.ts      modifier state across documents, arrow activity
 ├── settings/
 │   ├── DefaultSettings.ts      types + untrusted-input migration
 │   ├── SettingControls.ts      control key → settings property read/write
-│   └── SettingsTab.ts          declarative settings page
+│   └── SettingsTab.ts          declarative settings page (Behavior, Quick select, Matching rules, Advanced page)
+├── ui/
+│   ├── Chord.ts                chord labels from settings + Platform
+│   └── NoticeAction.ts         notice with one Undo action
 ├── i18n/index.ts               en / zh dictionaries
 ├── types/index.ts              vocabulary shared by everything
 └── utils/                      dom.ts, debounce.ts
 ```
 
-Dependencies point inward: `utils` → `types` → `core` → `main`. `MatchEngine` imports nothing from Obsidian, which is why it can be tested directly.
+Dependencies point outward from `utils` / `types` / `ui` into `core` and `settings`, and all of them into `main`. `MatchEngine` imports nothing from Obsidian, which is why it can be tested directly.
 
 ## Data flow
 
@@ -42,7 +47,7 @@ Obsidian calls SuggestModal.open()
   → main.onBind = reconcile(context)
       attachDocument(context's document)
       syncContext   → ShortcutManager.sync (signature-gated)
-      refreshBadges → draw or clear
+      refreshBadges → draw or clear badges, sync the prompt instruction row
       watch         → AutoMatchManager.watch (no-op if already watching)
 ```
 
@@ -68,12 +73,15 @@ Obsidian renders a "press Enter to create <query>" row when nothing matches. It 
 input event → Obsidian rebuilds the row container
   → MutationObserver fires (childList only)
       → BadgeRenderer.apply()          labels follow the new rows
+      → PromptHintRenderer.apply()     hint row follows selectable rows
       → GenerationDebouncer.schedule(delayMs)
           ... idle ...
           → AutoMatchManager.evaluate(generation)
               stale generation? → drop
               query empty / item already chosen by hand? → drop
-              matchAll() → resolveConflict() → act (highlight, or confirm in a new tab + notice)
+              matchAll() → resolveConflict()
+                winner? → highlight (+ row flash + first-takeover notice) or confirm in a new tab + notice
+                tie?    → onTie(count) → one-time tie notice
 ```
 
 Watching the list instead of the input is what makes surfaces without an `inputEl` (editor suggests) work at all: they mutate the same kind of container.
@@ -93,6 +101,52 @@ window keydown (capture) → Obsidian Keymap → top scope
 No global listener. If the number exceeds the list, the handler returns `undefined`, the key falls through, and any native binding still works.
 
 The key event is handed to the host rather than replaced by a synthetic one. The host asks the event whether a modifier was held — that is how it decides between replacing the current leaf and opening a new tab — so the flags have to survive the trip.
+
+## Commands
+
+Only two commands are registered: `match-now` and `toggle-auto-match`. The
+old `select-result-1..9` commands were removed in 0.2.0 (decision 0026): the
+command palette is itself a supported search list, so those commands appeared
+inside it and treated the palette's own rows as the result list. Number keys
+reach the same action through `ShortcutManager` on the host's keymap scope.
+
+State-changing commands and the reset action use `showUndoNotice`: the action
+applies immediately and a Notice offers Undo, instead of a confirmation dialog.
+
+## Visible signals
+
+`showSignals` (default on) gates every passive attribution:
+
+- first auto-match highlight move shows a one-time Notice naming SnapTo and
+  where to turn it off;
+- every auto-match highlight move adds `.snapto-auto-target` to the target row
+  for 900 ms (CSS inset bar); reduced motion keeps a static bar with no animation;
+- an equal-best tie under `unique` shows a one-time Notice with the tie count;
+- while auto match is off, a clickable status bar item reads "SnapTo: Auto match off"
+  (the status bar item is focusable and answers Enter/Space as well as click).
+
+The prompt instruction row and the auto-confirm notice are not gated by
+`showSignals`: the first describes an available key, the second names a result
+auto confirm opened and has its own `notifyAutoConfirm` switch.
+
+## Badges and prompt hint
+
+Badges are `kbd.snapto-index` elements styled with Obsidian's `--hotkey-*`
+tokens. Their digit is painted from `data-digit` by CSS, so a hidden badge
+contributes no text to the row's `textContent`. `PromptHintRenderer` appends
+one `.prompt-instruction.snapto-instruction` row to the host's own
+`.prompt-instructions` container only while the surface has selectable rows
+and badges are enabled; it is shown while the chord is held (or always, when
+`numberDisplay` is `always`).
+
+## Settings page
+
+`SnapToSettingTab` is declarative (`getSettingDefinitions()`): Behavior,
+Quick select, Matching rules, then an Advanced page containing Where SnapTo
+works and Diagnostics. The idle delay is a bounded slider, the auto-confirm
+notice row is `visible` only under `autoMatchAction === "confirm"`, literal
+examples render as `code`, chords as `kbd`, and the current chord is rebuilt
+via `update()` when the modifier or Shift changes.
 
 ## Scene state converges in one place
 
@@ -132,8 +186,8 @@ Popout windows are separate documents in the same renderer. Three things follow:
 | --- | --- |
 | Surface opens | `pruneDead()`, then bind → reconcile |
 | Surface closes | Obsidian pops the keymap scope; handlers stop firing. The context stays in the registry until the next open, where `pruneDead()` disposes it |
-| Settings change | Modifier tracker updated; every live context reconciled |
-| Plugin unload | Prototypes restored, keymap handlers unregistered, observers disconnected, badges removed, tracker stopped |
+| Settings change | Modifier tracker updated; every live context reconciled; status bar item updated |
+| Plugin unload | Prototypes restored, keymap handlers unregistered, observers disconnected, badges and prompt hints removed, row flash timers cleared, tracker stopped |
 
 `pruneDead()` exists because "closed" is not an observable event for every host: some close the modal, some just detach the container. Liveness is derived (`containerEl.isConnected`) and acted on at the next opportunity.
 

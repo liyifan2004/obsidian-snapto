@@ -40,7 +40,7 @@ Values are `{ type, file, path, score, matches }` with `type: "file"`. The adapt
 | --- | --- |
 | Main window | Supported, verified |
 | Popout window | Supported, verified: badges appear while the modifier is held, `Ctrl+2` opens the expected note, typing a full title selects that row, and one context is kept throughout |
-| Light theme | Verified: badge text `rgb(34,34,34)` on `#ffffff` measures 15.91:1, 19×19 px, 12 px from the row's right edge, no overflow onto the title |
+| Light theme | 0.1.3 measured badge text `rgb(34,34,34)` on `#ffffff` at 15.91:1, 19×19 px, 12 px from the row's right edge. The badge restyle in 0.2.0 (native hotkey keycap) awaits re-measure in the app |
 | Dark theme | Verified in every earlier run |
 | Mobile | Not supported. `isDesktopOnly: true`: the feature is a modifier plus a digit, and there is no touch equivalent |
 | Settings window | Out of scope. It is a separate renderer with no `app` object, so surfaces there are not patched at all |
@@ -72,6 +72,7 @@ Popout support needed four fixes: elements are matched by shape instead of `inst
 
 | Date | Obsidian | Checked |
 | --- | --- | --- |
+| 2027-01-01 | offline | 0.2.0 Wave 2 redesign: 205 unit tests green, typecheck/lint/check:api/build clean. Not yet re-verified in the app, and the screenshot set needs retaking (new/changed screens: settings Behavior/Quick select/Matching/Advanced/Where SnapTo works/Diagnostics, prompt hint line, auto-match target flash, tie notice, takeover notice, status bar item, toggle notice with Undo, reset notice, native-hotkey badges in light/dark/selected rows). |
 | 2026-11-19 | 1.15.1 | Ten defects measured in the app and fixed. (1) The "press Enter to create" placeholder was a candidate: it was numbered `1`, and with auto confirm on, typing a name that matched nothing created that file. (2) An empty list re-filed the surface under `plugin-modal`, so a disabled scene switched itself back on — measured: shortcut count 0 → 1. (3) `Ctrl+2` replaced the open note instead of opening a new tab, because the synthetic event carried no modifier flags; after the fix the leaf count goes 1 → 2. (4) Turning the number shortcuts off left the badges on screen; after the fix the badge count goes 5 → 0. (5) The runtime check's first assertion read a flag that was always true; it now reads whether the wrapper is still the property the host calls and how many surfaces it saw. (6) The badge on a row and the row `Ctrl+N` opened could differ, because the two used different rules for "what is a result"; there is now one list of pickable rows and one numbering — measured: badge 1 and candidate 0 name the same row. (7) A third party's decoration row shifted the value/row pairing, so "Alpha" was read off the decoration row's text; rows are now matched to values by text. (8) The runtime check's call-count assertion reused a snapshot taken before the switcher opened, so it always read zero; it reads the state again after the surface opened. |
 | 2026-11-13 | 1.15.1 | Runtime check, 19 assertions, exit 0: quick switcher (scene, `Ctrl+2`, auto match, badges, retypes, the patched wrapper having run), popover surface via the property-name field (scene, dedupe with a bind count, badges, an A/B on auto match, `Ctrl+2` creating a property). |
 | 2026-11-13 | 1.15.1 | Light theme: contrast and layout measured in the quick switcher. |

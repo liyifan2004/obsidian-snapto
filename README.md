@@ -23,9 +23,10 @@ Suggestion dialogs opened by other plugins go through the same code path, but no
 
 - Moving the highlight is all it does by default. Confirming a selection is an opt-in, and even then it only happens on an exact or normalized match. Typing `note` will not open `notebook.md`.
 - Auto confirm opens the result in a new tab, so the note you are reading stays open, and shows a notice naming the result. Both the confirm action and the notice can be turned off in settings.
-- If more than one row matches equally well, it does nothing. Two files with the same name in different folders is common enough that guessing would make the plugin feel broken.
+- If more than one row matches equally well, it does nothing and explains why once: two files with the same name in different folders is common enough that guessing would make the plugin feel broken.
+- When SnapTo acts, it says so: a one-time notice on first takeover, a brief flash on the target row whenever auto match moves the highlight, and a clickable status bar item while auto match is off. All of these signals can be turned off in settings.
 
-**Result numbers.** While the modifier is held, the first nine rows show a small digit. The digit is always laid out (just invisible) so rows never shift.
+**Result numbers.** While the modifier is held, the first nine rows show a small digit styled like Obsidian's native inline hotkey. The digit is always laid out (just invisible) so rows never shift. While the chord is held, the native bottom hint line gains one row: `⌘⇧ 1–9` to open the result with that number.
 
 ## What it does not do
 
@@ -58,18 +59,19 @@ Requires Obsidian 1.13.0 or newer, desktop only. The feature is a modifier plus 
 
 | Setting | Default | Notes |
 | --- | --- | --- |
+| Show on-screen signals | on | First-takeover notice, row flash on highlight moves, tie explanation, and the status bar item while auto match is off. Off keeps SnapTo silent. |
 | Result numbers | digits while the modifier is held | Also switches the number keys on and off. The digits are only drawn when the keys work, so a digit always means something. They appear while the whole shortcut chord is held. |
 | Modifier key | Mod (Cmd / Ctrl) | Alt is unreliable on Windows. |
 | Require Shift for number shortcuts | on | The shortcut is `Mod+Shift+1-9`; turning this off makes it `Mod+1-9`, which overrides Obsidian's "Switch to tab 1-9" while a search list is open. |
-| Auto match | on | Watches the result list, not the input. |
+| Auto match | on | Watches the result list, not the input. Backs off for about 1.2 s after an arrow key. |
 | When a match is found | highlight only | Confirm selection opens the item in a new tab and is limited to exact and normalized matches. |
-| Notice when auto confirm opens a result | on | Shows a notice naming the result auto confirm opened. |
-| Idle delay | 1000 ms | Range 200-5000 ms. |
+| Notice when auto confirm opens a result | on | Shown only when \u201cWhen a match is found\u201d is Confirm selection; names the result auto confirm opened. |
+| Idle delay | 1000 ms | Bounded slider 200-5000 ms, step 100. |
 | Minimum match strength | contains | A floor, not a ladder: `exact` accepts only exact matches, `fuzzy` accepts anything from exact down to fuzzy. |
-| Several equally good matches | do nothing | Or take the strongest / weakest match, or never act. |
-| Scenes | all on | Per-surface switches. Disabled scenes behave exactly like stock Obsidian. |
+| Several equally good matches | do nothing | On a tie the highlight stays put and a notice explains why; or take the strongest / weakest match, or never act. |
 | Matching rules | all on | Treat full-width and half-width as equal; ignore letter case; ignore spaces, hyphens, underscores, dots and `·` before comparing. |
-| Debug logging | off | Writes match decisions to the developer console. Nothing leaves your machine. |
+| Where SnapTo works (Advanced page) | all on | Per-search-list switches: quick switcher, command palette, search dialogs from other plugins, editor completion, completion below an input. Off behaves exactly like stock Obsidian. |
+| Debug logging (Advanced page) | off | Writes match decisions to the developer console (macOS ⌥⌘I / Windows Ctrl+Shift+I), including tie reasons. Nothing leaves your machine. |
 
 `Mod` means Cmd on macOS and Ctrl elsewhere.
 

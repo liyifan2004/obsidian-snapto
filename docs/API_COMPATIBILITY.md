@@ -23,11 +23,15 @@ Nothing here is internal; these are safe.
 | API | Since | Used for |
 | --- | --- | --- |
 | `Plugin`, `PluginSettingTab` | 0.9.x | Lifecycle and settings |
-| `PluginSettingTab.getSettingDefinitions()` / `getControlValue()` / `setControlValue()` | 1.13.0 | Declarative settings tab |
+| `Plugin.addStatusBarItem()` | 0.9.7 | Status bar item while auto match is off |
+| `Plugin.registerDomEvent()` | 0.9.x | Status bar click/keydown listeners |
+| `Notice`, `Notice.messageEl`, `Notice.hide()` | 0.9.7 / 1.8.7 | Attributable notices with Undo |
+| `PluginSettingTab.getSettingDefinitions()` / `getControlValue()` / `setControlValue()` / `update()` / `refreshDomState()` | 1.13.0 | Declarative settings tab |
+| `SettingDefinition` `slider`, `page`, `visible`, `action`, `render` | 1.13.0 | Settings controls and Advanced sub-page |
 | `Scope.register()` | 0.9.x | Binding number keys to a surface |
 | `SuggestModal`, `PopoverSuggest`, `Modal` | 0.9.x | The two classes that are wrapped |
-| `createEl` / `createSpan` / `createDiv` | 0.15.0 | DOM construction |
-| `Platform.isMacOS` | 0.9.x | Modifier mapping |
+| `createEl` / `createSpan` / `createDiv` / `createFragment` | 0.15.0 | DOM construction |
+| `Platform.isMacOS` | 0.9.x | Modifier mapping and chord labels |
 | `moment.locale()` | bundled | Interface language |
 | `activeDocument` | 0.15.0 | Current window's document |
 
@@ -73,9 +77,10 @@ None of them broke the plugin; they are recorded so a future adapter change does
 | `.suggestion-item` rows inside the list container | Stable. Every suggester in the ecosystem uses it; Obsidian's own click delegation targets it. |
 | `.suggestion-title` / `.suggestion-content` / `.suggestion-note` | Stable, defined in `app.css`. Used only to pick the row's title, with `textContent` as fallback. |
 | `.mod-group` on header rows | Stable. |
+| `.prompt-instructions` / `.prompt-instruction` / `.prompt-instruction-command` | Native prompt instruction markup. SnapTo appends one `.snapto-instruction` row using the same structure and removes it when the list has no selectable rows. |
 | `div.prompt-results` | Not used as a selector — the container comes from `resultContainerEl`. |
 
-SnapTo does **not** style `.suggestion-item` or any other core class. Badges are elements we create and remove.
+SnapTo does **not** style `.suggestion-item` or any other core class. Badges are `kbd.snapto-index` elements we create and remove; the auto-match flash adds `.snapto-auto-target` to the target row for 900 ms; the prompt hint is a plugin-owned `.snapto-instruction` element appended to the native instruction container.
 
 ## Two behaviours worth knowing
 
@@ -100,7 +105,7 @@ SnapTo does **not** style `.suggestion-item` or any other core class. Badges are
 
 `minAppVersion` is `1.13.0`, `isDesktopOnly` is `true`. The internal fields above were confirmed by reading 1.5.12 and 1.13.4 and by running 1.15.1.
 
-The settings tab uses the declarative API (`getSettingDefinitions()`, `getControlValue()`, `setControlValue()`), introduced in 1.13.0; the floor was raised from 1.5.0 to 1.13.0 for it. Nothing else the plugin calls or implements is newer than the floor: `npm run check:api` scans every file under `src/` against `@since` annotations in the installed typings. `Plugin.onExternalSettingsChange` is `@since 1.5.7`, below the floor, so it exists on every version the plugin installs on.
+The settings tab uses the declarative API (`getSettingDefinitions()`, `getControlValue()`, `setControlValue()`, `update()`, `refreshDomState()`), introduced in 1.13.0; the floor was raised from 1.5.0 to 1.13.0 for it. `SettingSliderControl.displayFormat` is 1.13.1 and is deliberately not used; the slider keeps its native default value display. Nothing else the plugin calls or implements is newer than the floor: `npm run check:api` scans every file under `src/` against `@since` annotations in the installed typings. `Plugin.onExternalSettingsChange` is `@since 1.5.7`, below the floor, so it exists on every version the plugin installs on.
 
 Desktop only is a product decision, not a technical limit: the feature is a modifier plus a digit, which has no mobile equivalent. See decision 0010.
 

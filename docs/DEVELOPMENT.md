@@ -60,7 +60,7 @@ Nothing has to be built or uploaded by hand.
 | --- | --- |
 | `MatchEngine.test.ts` | Levels, full-width folding, CJK, ties, score order |
 | `Settings.test.ts` | Untrusted `data.json`: missing fields, wrong types, `0`/`false` as real values, clamping, the shortcut chord |
-| `SettingsTab.test.ts` | Declarative definitions: headings, group intros, control keys, scene key mapping, delay validation |
+| `SettingsTab.test.ts` | Declarative definitions: headings, group intros, Advanced page, control keys, scene key mapping, slider bounds, visibility predicate, `code`/`kbd` fragments, chord refresh, reset + Undo |
 | `SuggestionContext.test.ts` | Row/value alignment, group headers, commit paths, liveness |
 | `SuggestionAttacher.test.ts` | Scene detection, including `{match,item}` and `{type,file}` wrappers |
 | `AutoMatchManager.test.ts` | Highlight vs confirm, the confidence gate, tie policies |
@@ -73,7 +73,7 @@ Nothing has to be built or uploaded by hand.
 
 What is **not** covered by unit tests: real keymap dispatch, real DOM rendering, the settings page, popout windows, mobile touch (mobile is out of scope).
 
-`test/main.test.ts` is the exception to "one module per file": it imports the real `SnapToPlugin` and drives `onload()`, so the state machine in `main.ts` — which had no coverage at all in 0.1.1 — is exercised. Mock `Plugin` round-trips data through `structuredClone`, because Obsidian reads settings back from disk and a shared object hides exactly the bugs this file is for.
+`test/main.test.ts` is the exception to "one module per file": it imports the real `SnapToPlugin` and drives `onload()`, so the state machine in `main.ts` — which had no coverage at all in 0.1.1 — is exercised. Mock `Plugin` round-trips data through `structuredClone`, because Obsidian reads settings back from disk and a shared object hides exactly the bugs this file is for. It also covers the prompt instruction row (`PromptHintRenderer`), the target-row flash (`RowSignal`), the status bar item, `showSignals` gating, notices with Undo, and the exact set of registered commands.
 
 Three bugs fixed in 0.1.1/0.1.2 were invisible to unit tests: duplicate contexts per keystroke, a click fallback that misbehaved only with group headers, and a disabled scene coming back on the next keystroke. The first and third now have orchestration tests; the first also has a runtime assertion that was verified to fail against the 0.1.0 build.
 
@@ -116,7 +116,8 @@ If a wrapper shape changes, `detectModalScene` misclassifies and the scene toggl
 
 ## Layout rules
 
-- Style only `.snapto-*` classes. Never style `.suggestion-item` or other core classes.
+- Style only `.snapto-*` classes. Never style `.suggestion-item` or other core classes; adding a plugin-owned class to a row (`.snapto-auto-target`) is allowed, styling the host class is not.
+- Native structures may be reused for markup (`.prompt-instruction` inside `.prompt-instructions`), always paired with a plugin class for overrides and cleanup.
 - No `.style.` assignment in TypeScript; use CSS classes (`setCssProps` for genuinely dynamic values).
 - No `innerHTML`. `createEl` / `createSpan` only.
 - Command ids must not repeat the plugin id.

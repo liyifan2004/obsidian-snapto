@@ -780,3 +780,127 @@ all.
 - `ModifierTracker` holds a set of keys and lights the body class only while
   the whole chord is down. A surface that opens while the chord is held
   still lights up.
+
+---
+
+## 0026. Delete the nine `select-result-N` commands
+
+**Date:** 2027-01-01 · **Status:** accepted
+
+### Context
+
+The plugin registered `select-result-1..9` commands. The command palette is a
+supported search surface, so those commands appeared inside the palette, and
+their `checkCallback` asked "does the active list have at least N rows?" The
+active list at that moment was the palette itself: the palette counted its own
+rows as results, grew to include the SnapTo commands, and "Select result 3"
+could run another SnapTo command. The palette also covers the very list the
+command would target. Screenshots showed the command count varying between
+runs (2 vs 4) because it depended on render timing.
+
+### Decision
+
+Remove all nine commands. Keep only `match-now` and `toggle-auto-match`. Number
+selection stays available through `Mod+Shift+1-9` on the surface's own keymap
+scope, which only exists while a suggestion list is open.
+
+### Rationale
+
+A command that selects from a list is a keyboard action; its right form is a
+shortcut, and the shortcut already exists. The command-palette path cannot work
+in principle because the palette hides the target list. Deleting the commands
+also removes nine entries of noise and the self-reference bug together.
+
+### Consequences
+
+- The command palette shows exactly two SnapTo commands in every state.
+- `main.ts` no longer needs `app.lastEvent`; the only callers of `commit()`
+  are the scope shortcut handler and the tests.
+- A user who wants another chord can still bind commands in Obsidian's
+  Hotkeys UI to the remaining two commands; number selection is not a command.
+
+---
+
+## 0027. Badges are native hotkeys, and the prompt hint is native too
+
+**Date:** 2027-01-01 · **Status:** accepted
+
+### Context
+
+The badge was a plugin-drawn span with a 1px border and transparent background.
+On light and selected rows the border measured roughly 1.3–1.5:1 contrast, so
+the keycap read as a bare digit. Its digit also lived in `textContent` while
+hidden by `opacity: 0`, polluting row text for scripts that read the row. The
+bottom prompt instruction line never mentioned the plugin's chord.
+
+### Decision
+
+Render badges as `kbd.snapto-index` using Obsidian's `--hotkey-*` tokens
+(`--hotkey-background`, `--hotkey-radius`, `--hotkey-corner-shape`,
+`--hotkey-font`, `--hotkey-font-size`, padding `2px 6px`) plus an inset ring
+in `--background-modifier-border-focus` for contrast. Paint the digit from
+`data-digit` via CSS `content: attr(data-digit)` so hidden badges add no text.
+Append one `.prompt-instruction.snapto-instruction` row to the host's
+`.prompt-instructions` while selectable rows and badges exist.
+
+### Rationale
+
+The native hotkey tokens already encode Obsidian's answer to "this row has a
+shortcut"; using them follows themes automatically. Moving the digit out of
+text nodes keeps compatibility with third-party row readers. The prompt line
+is the native place for "keys available right now", and binding it to
+`getCandidates().length > 0` prevents promising a key on the create-new-file
+placeholder.
+
+### Consequences
+
+- Nothing styles `.suggestion-item`; the only row-level hook is the plugin's
+  `.snapto-auto-target` class during the 900 ms flash.
+- The hint row is hidden by default and shown by the body class
+  `.snapto-modifier-down`, or always when `numberDisplay === "always"`.
+- Hosts that clear or re-render `.prompt-instructions` lose the row; the next
+  list mutation or reconcile re-adds it because the renderer checks
+  connectivity before reusing its node.
+
+---
+
+## 0028. Passive signals are opt-out and one-time
+
+**Date:** 2027-01-01 · **Status:** accepted
+
+### Context
+
+Under default settings, auto match moving the highlight and a tie leaving it
+alone both looked like "nothing happened", and nothing told the user SnapTo
+was active or how to turn it off. Turning auto match off was acknowledged only
+by a short-lived toast.
+
+### Decision
+
+Add `showSignals` (default on) and gate passive feedback on it:
+
+- a one-time Notice on the first auto-match highlight move, naming SnapTo and
+  the place to turn it off;
+- a 900 ms accent-bar flash on the target row on every highlight move;
+- a one-time Notice explaining an equal-best tie under `unique`;
+- a clickable, focusable status bar item shown only while auto match is off.
+
+The auto-confirm Notice keeps its own `notifyAutoConfirm` switch. Direct command
+feedback and the reset confirmation always show, because the user just asked
+for the action.
+
+### Rationale
+
+Attribution belongs at the moment and place of the action: the row flash is
+local, the first-use notice is explanatory, and the status bar carries the
+persistent non-default state. One-time notices avoid turning frequent ties into
+noise; the setting description states the tie rule and `debug` logs the reason.
+
+### Consequences
+
+- Turning `showSignals` off silences all passive feedback, including the status
+  bar item; the plugin still works and settings still show the state.
+- The status bar item is in the DOM from load but gets `.snapto-status-hidden`
+  unless needed, so it does not add persistent chrome in the default state.
+- Row flashes are timer-cleared on unload; reduced-motion keeps a non-animated
+  bar for the same duration.
