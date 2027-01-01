@@ -4,6 +4,7 @@ import { BadgeRenderer } from "./core/BadgeRenderer";
 import { HostPatcher } from "./core/HostPatcher";
 import { matchAll } from "./core/MatchEngine";
 import { ModifierTracker } from "./core/ModifierTracker";
+import { PromptHintRenderer } from "./core/PromptHintRenderer";
 import { SearchContextManager } from "./core/SearchContextManager";
 import { ShortcutManager } from "./core/ShortcutManager";
 import { SurfaceBinder } from "./core/SurfaceBinder";
@@ -16,6 +17,7 @@ import { t } from "./i18n";
 import { normalizeSettings, type SnapToSettings } from "./settings/DefaultSettings";
 import { SnapToSettingTab, type SettingsHost } from "./settings/SettingsTab";
 import type { MatchOptions } from "./types";
+import { chordText } from "./ui/Chord";
 
 const MAX_SHORTCUTS = 9;
 
@@ -25,6 +27,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
   private readonly contexts = new SearchContextManager();
   private readonly shortcuts = new ShortcutManager();
   private readonly badges = new BadgeRenderer();
+  private readonly hints = new PromptHintRenderer();
   private readonly patcher = new HostPatcher();
   private autoMatch: AutoMatchManager | null = null;
   private tracker: ModifierTracker | null = null;
@@ -77,6 +80,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     this.autoMatch?.clear();
     this.shortcuts.clear();
     for (const context of this.contexts.all()) this.badges.clear(context);
+    this.hints.clearAll();
     this.contexts.clear();
     this.tracker?.stop();
     this.tracker = null;
@@ -165,6 +169,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
       this.shortcuts.dispose(context.id);
       this.autoMatch?.unwatch(context.id);
       this.badges.clear(context);
+      this.hints.clear(context);
       this.contexts.remove(context.id);
     }
   }
@@ -205,11 +210,19 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
   }
 
   private refreshBadges(context: SuggestionContext): void {
-    if (this.badgesEnabled(context)) {
-      this.badges.apply(context, this.settings.numberDisplay === "always");
+    const always = this.settings.numberDisplay === "always";
+    const showBadges = this.badgesEnabled(context);
+    if (showBadges) {
+      this.badges.apply(context, always);
     } else {
       this.badges.clear(context);
     }
+    this.hints.apply(context, {
+      enabled: showBadges && context.getCandidates().length > 0,
+      alwaysVisible: always,
+      command: chordText(this.settings.modifier, this.settings.requireShift),
+      purpose: t("promptHintPurpose"),
+    });
   }
 
   /**

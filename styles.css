@@ -7,34 +7,52 @@
  * rows), both of which place the badge at the end of the row without touching
  * the host's rules.
  *
- * Colours come from Obsidian theme variables so light, dark and community
- * themes all keep working.
+ * Colours and the keycap shape come from Obsidian theme variables so light,
+ * dark and community themes all keep working.
  */
 
 .snapto-index {
   float: right;
-  margin-left: 0.6em;
+  margin-inline-start: var(--size-4-2);
   align-self: center;
   min-width: 1.6em;
-  padding: 0 0.3em;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  background-color: transparent;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--hotkey-radius);
+  corner-shape: var(--hotkey-corner-shape);
+  background-color: var(--hotkey-background);
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border-focus);
   color: var(--text-normal);
-  font-family: var(--font-interface);
-  font-size: var(--font-ui-smaller);
+  font-family: var(--hotkey-font);
+  font-size: var(--hotkey-font-size);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   text-align: center;
+  white-space: nowrap;
   /* Hidden by default, but still occupying space so rows never shift. */
   opacity: 0;
   transition: opacity 120ms ease-out;
+}
+
+/* Painted from an attribute so a hidden badge adds no text to row textContent. */
+.snapto-index::before {
+  content: attr(data-digit);
 }
 
 /* Always visible for users who asked for it, or while the modifier is held. */
 .snapto-index.is-always,
 body.snapto-modifier-down .snapto-index {
   opacity: 1;
+}
+
+/* Native prompt-instruction row; shown while the chord is held or digits are always on. */
+.prompt-instruction.snapto-instruction {
+  display: none;
+}
+
+.prompt-instruction.snapto-instruction.is-always,
+body.snapto-modifier-down .prompt-instruction.snapto-instruction {
+  display: inline-block;
 }
 
 @media (prefers-reduced-motion: reduce) {

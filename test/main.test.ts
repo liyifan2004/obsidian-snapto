@@ -6,6 +6,7 @@ import type { ShortcutManager } from "../src/core/ShortcutManager";
 import type { SurfaceBinder } from "../src/core/SurfaceBinder";
 import type { SnapToSettings } from "../src/settings/DefaultSettings";
 import type { SuggestionListLike } from "../src/core/SuggestionContext";
+import { chordText } from "../src/ui/Chord";
 import { Notice, SuggestModal } from "./mocks/obsidian";
 
 /**
@@ -40,6 +41,8 @@ interface FakeScope {
 interface Host {
   modal: SuggestModal;
   list: SuggestionListLike;
+  prompt: HTMLElement;
+  instructions: HTMLElement;
   container: HTMLElement;
   scope: FakeScope;
   values: unknown[];
@@ -63,8 +66,10 @@ function fakeScope(): FakeScope {
 }
 
 function makeHost(titles: string[], kind: "file" | "generic" = "file"): Host {
-  const container = createEl("div", { cls: "prompt-results" });
-  document.body.appendChild(container);
+  const prompt = createEl("div", { cls: "prompt" });
+  document.body.appendChild(prompt);
+  const instructions = prompt.createEl("div", { cls: "prompt-instructions" });
+  const container = prompt.createEl("div", { cls: "prompt-results" });
 
   const values: unknown[] = [];
   for (const title of titles) {
@@ -99,7 +104,7 @@ function makeHost(titles: string[], kind: "file" | "generic" = "file"): Host {
   target.inputEl = createEl("input");
   target.scope = scope;
 
-  return { modal, list, container, scope, values, committed };
+  return { modal, list, prompt, instructions, container, scope, values, committed };
 }
 
 async function boot(): Promise<{ plugin: SnapToPlugin; internals: Internals }> {
@@ -325,6 +330,46 @@ describe("plugin orchestration", () => {
     expect(badgeCount(host)).toBe(2);
   });
 
+  it("adds the plugin shortcut to native prompt instructions only while rows are selectable", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const host = makeHost(["Alpha", "Beta"]);
+    host.modal.open();
+
+    let hint = host.instructions.querySelector<HTMLElement>(".snapto-instruction");
+    expect(hint).not.toBeNull();
+    expect(hint?.querySelector(".prompt-instruction-command")?.textContent).toBe(
+      chordText("Mod", true),
+    );
+    expect(hint?.classList.contains("is-always")).toBe(false);
+
+    internals.settings.numberDisplay = "always";
+    internals.onSettingsChanged();
+    hint = host.instructions.querySelector<HTMLElement>(".snapto-instruction");
+    expect(hint?.classList.contains("is-always")).toBe(true);
+
+    // The host may clear its instruction container; the next reconcile puts
+    // our row back without doubling it.
+    host.instructions.textContent = "";
+    host.modal.open();
+    expect(host.instructions.querySelectorAll(".snapto-instruction")).toHaveLength(1);
+
+    // Placeholder-only list: no selectable row, no shortcut promise.
+    host.container.textContent = "";
+    const row = host.container.createEl("div", { cls: "suggestion-item" });
+    row.createEl("div", { cls: "suggestion-content" }).createEl("div", {
+      cls: "suggestion-title",
+      text: "zzz",
+    });
+    row.createEl("div", { cls: "suggestion-aux" }).appendChild(
+      createSpan({ cls: "suggestion-action", text: "press Enter to create" }),
+    );
+    (host.list as { values?: unknown[] }).values = [null];
+    host.modal.open();
+
+    expect(host.instructions.querySelector(".snapto-instruction")).toBeNull();
+  });
+
   it("keeps a disabled scene disabled when its list goes empty", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
@@ -387,7 +432,11 @@ describe("plugin orchestration", () => {
     for (let i = 0; i < selectable.length; i += 1) {
       const row = selectable[i]?.row;
       const badge = row?.querySelector(".snapto-index");
-      expect(badge?.textContent).toBe(String(i + 1));
+      expect(badge?.tagName).toBe("KBD");
+      expect(badge?.getAttribute("data-digit")).toBe(String(i + 1));
+      // The digit is painted by CSS from the attribute, so the row's textContent
+      // stays free of plugin digits for third-party readers.
+      expect(badge?.textContent).toBe("");
       // The digit mirrors a keyboard shortcut; a screen reader must not read
       // it as part of the row title.
       expect(badge?.getAttribute("aria-hidden")).toBe("true");

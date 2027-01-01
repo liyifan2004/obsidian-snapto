@@ -46,6 +46,10 @@ globalThis.createSpan = function createSpan(info?: string | DomElementInfo): HTM
   return buildElement("span", info);
 };
 
+globalThis.createDiv = function createDiv(info?: string | DomElementInfo): HTMLDivElement {
+  return buildElement("div", info);
+};
+
 globalThis.createEl = function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   info?: string | DomElementInfo,
@@ -66,6 +70,24 @@ proto.createEl = function createElOnElement(
 ): HTMLElement {
   const el = buildElement(tag, info);
   callback?.(el);
+  this.appendChild(el);
+  return el;
+};
+
+proto.createSpan = function createSpanOnElement(
+  this: HTMLElement,
+  info?: string | DomElementInfo,
+): HTMLSpanElement {
+  const el = buildElement("span", info);
+  this.appendChild(el);
+  return el;
+};
+
+proto.createDiv = function createDivOnElement(
+  this: HTMLElement,
+  info?: string | DomElementInfo,
+): HTMLDivElement {
+  const el = buildElement("div", info);
   this.appendChild(el);
   return el;
 };

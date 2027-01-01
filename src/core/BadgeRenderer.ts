@@ -2,6 +2,7 @@ import type { SuggestionContext } from "./SuggestionContext";
 
 export const BADGE_CLASS = "snapto-index";
 export const BADGE_ALWAYS_CLASS = "is-always";
+export const BADGE_DIGIT_ATTR = "data-digit";
 export const MAX_BADGES = 9;
 
 /**
@@ -9,8 +10,13 @@ export const MAX_BADGES = 9;
  *
  * Badges are real elements rather than CSS counters because Obsidian's list
  * markup belongs to other plugins: styling `.suggestion-item` from our sheet
- * would leak into every third-party suggester. A span we own and remove is
+ * would leak into every third-party suggester. A node we own and remove is
  * narrower, and it also gives us an exact handle for cleanup.
+ *
+ * The element is a `kbd` laid out with Obsidian's native hotkey tokens, so a
+ * digit reads as the same keycap the command palette uses. The digit itself is
+ * painted from `data-digit` by CSS: a hidden badge leaves no text in the row's
+ * `textContent`, where third-party scripts read the title.
  *
  * The numbering comes from the context's own list of pickable rows, so the
  * digit on a row and the row that `Ctrl+N` opens are the same row. Deciding
@@ -26,13 +32,18 @@ export class BadgeRenderer {
       const label = String(i + 1);
       const existing = row.querySelector<HTMLElement>(`:scope > .${BADGE_CLASS}`);
       if (existing) {
-        if (existing.textContent !== label) existing.setText(label);
+        if (existing.getAttribute(BADGE_DIGIT_ATTR) !== label) {
+          existing.setAttribute(BADGE_DIGIT_ATTR, label);
+        }
         existing.toggleClass(BADGE_ALWAYS_CLASS, alwaysVisible);
         continue;
       }
       // The digit only mirrors a keyboard shortcut; a screen reader announcing
       // it before every title would turn each row into "1 Meeting Notes".
-      const badge = createSpan({ cls: BADGE_CLASS, text: label, attr: { "aria-hidden": "true" } });
+      const badge = createEl("kbd", {
+        cls: BADGE_CLASS,
+        attr: { "aria-hidden": "true", [BADGE_DIGIT_ATTR]: label },
+      });
       if (alwaysVisible) badge.addClass(BADGE_ALWAYS_CLASS);
       row.appendChild(badge);
     }

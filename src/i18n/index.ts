@@ -91,6 +91,7 @@ const en = {
   noticeNoContext: "No supported search is open",
   noticeNoMatch: "No result matches the current query",
   noticeAutoConfirm: 'SnapTo opened "{title}" in a new tab (auto confirm).',
+  promptHintPurpose: "open the result with that number",
 } as const;
 
 const zh: Record<keyof typeof en, string> = {
@@ -183,6 +184,7 @@ const zh: Record<keyof typeof en, string> = {
   noticeNoContext: "当前没有受支持的搜索界面",
   noticeNoMatch: "没有匹配当前关键词的结果",
   noticeAutoConfirm: "SnapTo 已在新标签页打开「{title}」（自动确认）。",
+  promptHintPurpose: "打开对应序号的结果",
 };
 
 const localeMap: Record<string, Partial<Record<keyof typeof en, string>>> = {
