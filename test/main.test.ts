@@ -173,19 +173,16 @@ describe("plugin orchestration", () => {
     expect(internals.autoMatch.count()).toBe(1);
   });
 
-  it("refuses number commands while the scene is off", async () => {
+  it("registers only the two commands that do not target the palette itself", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
-    const host = makeHost(["Alpha", "Beta"]);
-    host.modal.open();
+    const owner = internals as unknown as { commands: Array<{ id: string }> };
 
-    expect(command(internals, "select-result-1").checkCallback?.(false)).toBe(true);
-
-    internals.settings.scenes["quick-switcher"].enabled = false;
-    internals.onSettingsChanged();
-
-    expect(command(internals, "select-result-1").checkCallback?.(false)).toBe(false);
-    expect(command(internals, "select-result-1").checkCallback?.(true)).toBe(false);
+    expect(owner.commands.map((entry) => entry.id)).toEqual([
+      "match-now",
+      "toggle-auto-match",
+    ]);
+    expect(owner.commands.some((entry) => entry.id.startsWith("select-result"))).toBe(false);
   });
 
   it("does not commit from match-now while the scene is off", async () => {
@@ -458,33 +455,38 @@ describe("plugin orchestration", () => {
     expect(badges[0]?.parentElement?.textContent).toContain("Alpha");
   });
 
-  it("skips a disabled surface stacked above an enabled one", async () => {
+  it("reaches past a disabled surface to the enabled one", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
 
-    const enabled = makeHost(["Alpha"], "file");
+    const enabled = makeHost(["Alpha", "Beta"], "file");
+    const enabledInput = (enabled.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    enabledInput.value = "Beta";
     enabled.modal.open();
 
     // Disable the generic modal scene, then stack such a surface on top.
     internals.settings.scenes["plugin-modal"].enabled = false;
-    const disabled = makeHost(["Beta"], "generic");
+    const disabled = makeHost(["Beta", "Gamma"], "generic");
+    const disabledInput = (disabled.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    disabledInput.value = "Gamma";
     disabled.modal.open();
 
     expect(internals.contexts.size()).toBe(2);
 
     // Commands must reach past the disabled surface to the enabled one.
-    expect(command(internals, "select-result-1").checkCallback?.(true)).toBe(true);
-    command(internals, "select-result-1").checkCallback?.(false);
+    command(internals, "match-now").callback?.();
 
-    expect(enabled.committed).toHaveLength(1);
-    expect(disabled.committed).toHaveLength(0);
+    expect(enabled.list.selectedItem).toBe(1);
+    expect(disabled.list.selectedItem).toBe(0);
   });
 
   it("skips a surface with no results when choosing where a command goes", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
 
-    const ready = makeHost(["Alpha"]);
+    const ready = makeHost(["Alpha", "Beta"]);
+    const readyInput = (ready.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
+    readyInput.value = "Beta";
     ready.modal.open();
 
     // A surface that is open but showing "no results" cannot answer anything.
@@ -492,11 +494,10 @@ describe("plugin orchestration", () => {
     empty.modal.open();
     expect(internals.contexts.size()).toBe(2);
 
-    expect(command(internals, "select-result-1").checkCallback?.(true)).toBe(true);
-    command(internals, "select-result-1").checkCallback?.(false);
+    command(internals, "match-now").callback?.();
 
-    expect(ready.committed).toHaveLength(1);
-    expect(empty.committed).toHaveLength(0);
+    expect(ready.list.selectedItem).toBe(1);
+    expect(Notice.messages).toHaveLength(0);
   });
 
   it("prunes dead surfaces before reconciling on a settings change", async () => {

@@ -278,42 +278,6 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
         );
       },
     });
-
-    for (let n = 1; n <= MAX_SHORTCUTS; n += 1) {
-      const index = n - 1;
-      this.addCommand({
-        id: `select-result-${n}`,
-        name: t("cmdSelectResult", { n }),
-        checkCallback: (checking: boolean) => {
-          const active = this.activeEnabledContext();
-          if (!active) return false;
-          const candidates = active.getCandidates();
-          if (index >= candidates.length) return false;
-          if (checking) return true;
-          const target = candidates[index];
-          // The command carries no key event of its own, so the host's last
-          // event is the closest thing to the modifier the user is holding.
-          if (target) active.commit(target.index, this.lastUserEvent());
-          return true;
-        },
-      });
-    }
-  }
-
-  /**
-   * The last event Obsidian saw, when it is a keyboard event.
-   *
-   * `app.lastEvent` is how the host itself remembers modifiers for actions
-   * that were not triggered by a key press. The check is by shape rather than
-   * `instanceof`, because an event from a popout window belongs to another
-   * realm and would fail that test.
-   */
-  private lastUserEvent(): Event | undefined {
-    const last = (this.app as unknown as { lastEvent?: unknown }).lastEvent;
-    if (!last || typeof last !== "object") return undefined;
-    const type = (last as { type?: unknown }).type;
-    if (type !== "keydown" && type !== "keyup") return undefined;
-    return last as Event;
   }
 
   /**

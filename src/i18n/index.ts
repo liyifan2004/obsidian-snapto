@@ -3,7 +3,6 @@ import { moment } from "obsidian";
 const en = {
   cmdMatchNow: "Match current results now",
   cmdToggleAutoMatch: "Toggle auto match",
-  cmdSelectResult: "Select result {n}",
 
   headingGeneral: "Behavior",
   generalDesc:
@@ -97,7 +96,6 @@ const en = {
 const zh: Record<keyof typeof en, string> = {
   cmdMatchNow: "立即匹配当前结果",
   cmdToggleAutoMatch: "切换自动匹配",
-  cmdSelectResult: "选择第 {n} 项结果",
 
   headingGeneral: "行为",
   generalDesc: "设置 SnapTo 如何响应结果列表。自动匹配默认只移动选中项，确认选择需要你明确开启。",
