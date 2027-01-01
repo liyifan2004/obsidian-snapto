@@ -1,6 +1,6 @@
 {
   "name": "obsidian-snapto",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Exact-match auto navigation and keyboard-driven result selection for Obsidian search.",
   "main": "main.js",
   "type": "module",

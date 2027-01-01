@@ -2,6 +2,89 @@
 
 All notable changes are recorded here. The format follows Keep a Changelog; versions follow SemVer.
 
+## [0.2.0] - 2027-01-01
+
+Wave 2 interface and interaction redesign: the plugin now shows when it is
+working, says where to turn it off, and stops pretending the command palette is
+a result list.
+
+### Removed
+
+- **Nine `select-result-1..9` commands.** The command palette is itself a
+  supported search list, so those commands showed up inside the palette and
+  treated the palette's own rows as the result list. Running "Select result 3"
+  could select another SnapTo command. The number keys already cover the
+  action while a suggestion list is open, and the command palette is the one
+  place it cannot work: the palette covers the very list it would target.
+  The command palette now lists only "Match current results now" and
+  "Toggle auto match".
+
+### Added
+
+- **Visible signals when SnapTo acts** (`showSignals`, default on): a one-time
+  notice on first takeover naming the plugin and where to switch it off, a
+  brief accent bar on the target row whenever auto match moves the highlight,
+  a one-time notice explaining why an equal-best tie left the highlight alone,
+  and a clickable status bar item (`SnapTo: Auto match off`) while auto match
+  is off. Turning the setting off silences all of them.
+- **A plugin row in the native prompt instruction line**: while a result list
+  has selectable rows and the chord is held (or digits are always on), the
+  bottom hint line gains `⌘⇧ 1–9` to open the result with that number. It is
+  absent when only the create-new-file placeholder is shown.
+- **Undo on state-changing notices**: the toggle command and "Restore default
+  settings" show a notice with an Undo button. "Restore default settings" is
+  a new action row at the end of the Behavior group.
+
+### Changed
+
+- **Result badges follow native hotkey styling**: `kbd` elements using the
+  `--hotkey-*` tokens (`--hotkey-background`, `--hotkey-radius`,
+  `--hotkey-corner-shape`, `--hotkey-font`, `--hotkey-font-size`, padding
+  `2px 6px`) with a higher-contrast focus border instead of the old
+  transparent box with a nearly invisible border. Digits are painted from
+  `data-digit` by CSS, so a hidden badge no longer adds a digit to the row's
+  `textContent`. Spacing now uses `--size-4-2`.
+- **Settings page vocabulary follows the interfaces users see**: "Scenes"
+  became "Where SnapTo works" placed together with "Diagnostics" on an
+  "Advanced" sub-page; rows read `Quick switcher (⌘O)`, `Command palette (⌘P)`,
+  "Search dialogs from other plugins", "Completion in the editor ([[ links,
+  # tags, properties)" and "Completion below an input field". The word
+  "search list" is used consistently in settings and notices.
+- **Idle delay is a bounded slider** (200–5000 ms, step 100) instead of a
+  number field, so the out-of-range error state and the value that did not
+  write back both disappear.
+- **Dependent settings are hidden when they cannot apply**: the auto-confirm
+  notice switch is shown only when "When a match is found" is "Confirm
+  selection".
+- **Descriptions use native inline styles**: literal examples render as
+  `code`, shortcut chords as `kbd`, and the Quick select group now has an
+  intro that reflects the current chord (updated when the modifier or Shift
+  changes). The Quick select group has an intro; the Behavior intro states
+  the ~1.2 s back-off after an arrow key; the tie rule names why the default
+  is "Do nothing"; the Diagnostics description says how to open the developer
+  console. The separators note moved to the Matching rules intro and the
+  switch description was shortened to one sentence.
+- **Notices name the plugin and give a next step**: "Auto match on/off"
+  replaces the inconsistent "paused" wording; "Match current results now"
+  without a list says to press ⌘O or ⌘P first; the no-match notice suggests a
+  shorter query or a lower match strength.
+
+### Fixed
+
+- A hidden badge no longer pollutes row text read by scripts and other plugins.
+- The Quick select group no longer lacks an intro while its three neighbours
+  had one.
+
+### Tests
+
+- 205 unit tests. New coverage: only two commands are registered (no
+  `select-result-*`), first-takeover notice fires once while the row flash
+  repeats, tie explanation fires once, `showSignals` silences notices and the
+  status bar, status bar visibility and click, toggle and reset Undo, prompt
+  hint appears only for selectable rows and re-adds after the host clears its
+  instruction container, settings tree (Advanced page, slider, visibility,
+  `code`/`kbd` fragments, chord refresh).
+
 ## [0.1.3] - 2026-12-31
 
 Ten defects found by running the plugin in a real Obsidian 1.15.1 instance

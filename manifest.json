@@ -1,7 +1,7 @@
 {
   "id": "snapto",
   "name": "SnapTo",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "minAppVersion": "1.13.0",
   "description": "Add exact-match auto navigation and keyboard-driven result selection to search suggestions.",
   "author": "liyifan2004",
