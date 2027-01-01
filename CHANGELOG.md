@@ -54,6 +54,17 @@ a result list.
   against light cards; dark theme already passed and is unchanged.
 - **Notices share one attribution prefix**: `SnapTo:` / `SnapTo：` on every
   notice and status bar item, including auto confirm and the takeover notice.
+- **Only one prompt panel is open at a time.** `HostPatcher` gained a before-open
+  hook; when a new `SuggestModal` opens in the same window, any other live
+  `.prompt` modal is closed first. Stacked prompts (for example the command
+  palette opened while the quick switcher is still up) no longer overlap and
+  clip the lower list. Popovers (editor completion, input fields) are not prompt
+  panels and stay open.
+- **The status bar item is truly hidden in the default state and clamped when
+  shown.** The hidden class now outranks native `.status-bar-item` and the item
+  is emptied so the host's `:empty` rule also hides it; when visible it gets a
+  safe right margin, `max-width: calc(100vw - var(--size-4-8))`, and an
+  ellipsised label, so its right edge cannot run past the window boundary.
 - **Settings page vocabulary follows the interfaces users see**: "Scenes"
   became "Where SnapTo works" placed together with "Diagnostics" on an
   "Advanced" sub-page; rows read `Quick switcher (⌘O)`, `Command palette (⌘P)`,
@@ -87,10 +98,11 @@ a result list.
 
 ### Tests
 
-- 205 unit tests. New coverage: only two commands are registered (no
-  `select-result-*`), first-takeover notice fires once while the row flash
-  repeats, tie explanation fires once, `showSignals` silences notices and the
-  status bar, status bar visibility and click, toggle and reset Undo, prompt
+- 207 unit tests. New coverage: only two commands are registered (no
+  `select-result-*`), only one prompt panel stays open while reopening the same
+  modal does not close itself, first-takeover notice fires once while the row
+  flash repeats, tie explanation fires once, `showSignals` silences notices and
+  the status bar, status bar visibility and click, toggle and reset Undo, prompt
   hint appears only for selectable rows and re-adds after the host clears its
   instruction container, settings tree (Advanced page, slider, visibility,
   `code`/`kbd` fragments, chord refresh).

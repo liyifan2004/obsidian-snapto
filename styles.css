@@ -55,7 +55,21 @@ body.snapto-modifier-down .prompt-instruction.snapto-instruction {
   display: inline-block;
 }
 
-.snapto-status-hidden {
+.snapto-status-item {
+  max-width: calc(100vw - var(--size-4-8));
+  min-width: 0;
+  margin-inline-end: var(--size-4-2);
+  overflow: hidden;
+}
+
+.snapto-status-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snapto-status-item.snapto-status-hidden {
   display: none;
 }
 

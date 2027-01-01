@@ -5,7 +5,7 @@ import type { SearchContextManager } from "../src/core/SearchContextManager";
 import type { ShortcutManager } from "../src/core/ShortcutManager";
 import type { SurfaceBinder } from "../src/core/SurfaceBinder";
 import type { SnapToSettings } from "../src/settings/DefaultSettings";
-import type { SuggestionListLike } from "../src/core/SuggestionContext";
+import type { SuggestionContext, SuggestionListLike } from "../src/core/SuggestionContext";
 import { chordText, modShortcut } from "../src/ui/Chord";
 import { t } from "../src/i18n";
 import { Notice, SuggestModal } from "./mocks/obsidian";
@@ -67,8 +67,9 @@ function fakeScope(): FakeScope {
 }
 
 function makeHost(titles: string[], kind: "file" | "generic" = "file"): Host {
-  const prompt = createEl("div", { cls: "prompt" });
-  document.body.appendChild(prompt);
+  const modalContainer = createEl("div", { cls: "modal-container" });
+  document.body.appendChild(modalContainer);
+  const prompt = modalContainer.createEl("div", { cls: "prompt" });
   const instructions = prompt.createEl("div", { cls: "prompt-instructions" });
   const container = prompt.createEl("div", { cls: "prompt-results" });
 
@@ -99,6 +100,7 @@ function makeHost(titles: string[], kind: "file" | "generic" = "file"): Host {
 
   const scope = fakeScope();
   const modal = new SuggestModal();
+  modal.modalEl = prompt;
   const target = modal as unknown as Record<string, unknown>;
   target.chooser = list;
   target.resultContainerEl = container;
@@ -116,6 +118,47 @@ async function boot(): Promise<{ plugin: SnapToPlugin; internals: Internals }> {
 
 function badgeCount(host: Host): number {
   return host.container.querySelectorAll(".snapto-index").length;
+}
+
+/**
+ * A minimal live context for command-targeting tests.
+ *
+ * Prompt modals no longer stack, but popovers and other surfaces can still be
+ * live beside a prompt; these fakes let the selection rules be exercised
+ * without opening two native prompt panels.
+ */
+function fakeContext(
+  id: string,
+  scene: "quick-switcher" | "plugin-modal",
+  titles: string[],
+  query: string,
+): SuggestionContext & { selected: number } {
+  const container = createEl("div");
+  document.body.appendChild(container);
+  let selected = 0;
+  const context = {
+    id,
+    scene,
+    host: {},
+    containerEl: container,
+    inputEl: null,
+    getQuery: () => query,
+    getCandidates: () => titles.map((text, index) => ({ index, text, raw: text })),
+    getSelectableRows: () => titles.map((_, index) => ({ index, row: undefined })),
+    getSelectedIndex: () => selected,
+    setSelectedIndex: (next: number) => {
+      selected = next;
+    },
+    commit: vi.fn(),
+    commitInNewTab: vi.fn(),
+    isAlive: () => container.isConnected,
+    wasManuallyMoved: () => false,
+    noteManualNavigation: () => {},
+    get selected() {
+      return selected;
+    },
+  };
+  return context as unknown as SuggestionContext & { selected: number };
 }
 
 function command(internals: Internals, id: string) {
@@ -178,6 +221,30 @@ describe("plugin orchestration", () => {
     expect(internals.shortcuts.count()).toBe(1);
     expect(badgeCount(host)).toBe(2);
     expect(internals.autoMatch.count()).toBe(1);
+  });
+
+  it("keeps one prompt panel open at a time", async () => {
+    const { plugin, internals } = await boot();
+    active = plugin;
+    const switcher = makeHost(["Meeting"], "file");
+    switcher.modal.open();
+    expect(switcher.modal.closeCount).toBe(0);
+    expect(internals.contexts.size()).toBe(1);
+
+    const palette = makeHost(["SnapTo: Toggle auto match"], "generic");
+    palette.modal.open();
+
+    // The old prompt is closed before the new one opens, so two panels can
+    // never stack and clip each other.
+    expect(switcher.modal.closeCount).toBe(1);
+    expect(palette.modal.closeCount).toBe(0);
+    expect(internals.contexts.size()).toBe(1);
+    expect(internals.contexts.all()[0]?.host).toBe(palette.modal);
+
+    // Reopening the same modal does not close itself.
+    palette.modal.open();
+    expect(palette.modal.closeCount).toBe(0);
+    expect(internals.contexts.size()).toBe(1);
   });
 
   it("registers only the two commands that do not target the palette itself", async () => {
@@ -510,44 +577,32 @@ describe("plugin orchestration", () => {
     const { plugin, internals } = await boot();
     active = plugin;
 
-    const enabled = makeHost(["Alpha", "Beta"], "file");
-    const enabledInput = (enabled.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
-    enabledInput.value = "Beta";
-    enabled.modal.open();
-
-    // Disable the generic modal scene, then stack such a surface on top.
+    const enabled = fakeContext("enabled", "quick-switcher", ["Alpha", "Beta"], "Beta");
+    const disabled = fakeContext("disabled", "plugin-modal", ["Beta", "Gamma"], "Gamma");
     internals.settings.scenes["plugin-modal"].enabled = false;
-    const disabled = makeHost(["Beta", "Gamma"], "generic");
-    const disabledInput = (disabled.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
-    disabledInput.value = "Gamma";
-    disabled.modal.open();
-
-    expect(internals.contexts.size()).toBe(2);
+    internals.contexts.add(enabled);
+    internals.contexts.add(disabled);
 
     // Commands must reach past the disabled surface to the enabled one.
     command(internals, "match-now").callback?.();
 
-    expect(enabled.list.selectedItem).toBe(1);
-    expect(disabled.list.selectedItem).toBe(0);
+    expect(enabled.selected).toBe(1);
+    expect(disabled.selected).toBe(0);
   });
 
   it("skips a surface with no results when choosing where a command goes", async () => {
     const { plugin, internals } = await boot();
     active = plugin;
 
-    const ready = makeHost(["Alpha", "Beta"]);
-    const readyInput = (ready.modal as unknown as { inputEl: HTMLInputElement }).inputEl;
-    readyInput.value = "Beta";
-    ready.modal.open();
-
-    // A surface that is open but showing "no results" cannot answer anything.
-    const empty = makeHost([]);
-    empty.modal.open();
-    expect(internals.contexts.size()).toBe(2);
+    const ready = fakeContext("ready", "quick-switcher", ["Alpha", "Beta"], "Beta");
+    const empty = fakeContext("empty", "quick-switcher", [], "");
+    internals.contexts.add(ready);
+    internals.contexts.add(empty);
 
     command(internals, "match-now").callback?.();
 
-    expect(ready.list.selectedItem).toBe(1);
+    expect(ready.selected).toBe(1);
+    expect(empty.selected).toBe(0);
     expect(Notice.messages.some((message) => message.includes("No result"))).toBe(false);
   });
 
@@ -665,10 +720,16 @@ describe("plugin orchestration", () => {
     expect(internals.settings.autoMatchEnabled).toBe(false);
     expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(false);
     expect(statusBar?.textContent).toBe(t("statusAutoMatchOff"));
+    expect(statusBar?.querySelector(".snapto-status-label")?.textContent).toBe(
+      t("statusAutoMatchOff"),
+    );
 
     statusBar?.click();
     expect(internals.settings.autoMatchEnabled).toBe(true);
     expect(statusBar?.classList.contains("snapto-status-hidden")).toBe(true);
+    // Hidden means empty too, so the host's :empty rule hides it even if a
+    // theme outranks our class.
+    expect(statusBar?.textContent).toBe("");
   });
 
   it("offers undo when the toggle command turns auto match off", async () => {

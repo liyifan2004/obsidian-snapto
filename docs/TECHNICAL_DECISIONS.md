@@ -904,3 +904,45 @@ noise; the setting description states the tie rule and `debug` logs the reason.
   unless needed, so it does not add persistent chrome in the default state.
 - Row flashes are timer-cleared on unload; reduced-motion keeps a non-animated
   bar for the same duration.
+
+---
+
+## 0029. One prompt panel at a time
+
+**Date:** 2027-01-01 · **Status:** accepted
+
+### Context
+
+Obsidian allows two `SuggestModal` prompts to be stacked when the second is
+opened programmatically while the first is still open. The command palette
+opened over the quick switcher renders both `.prompt` panels; the upper panel
+covers the lower list and clips its rows, and commands that target "the active
+list" become ambiguous.
+
+### Decision
+
+`HostPatcher` invokes an optional `beforeModalOpen` hook before the original
+`SuggestModal.open` runs. `main.closeOtherPromptModals` closes every other live
+context in the same document whose container is inside `.prompt` (calling the
+host's public `close()`); it skips the incoming host and never touches popover
+suggestions, whose containers are not `.prompt`. The rule is scoped per
+document so popout windows remain independent.
+
+### Rationale
+
+The plugin already owns the wrapper and the context registry; closing the old
+prompt before the new one opens is synchronous on desktop (`Modal.close` detaches
+immediately when `isAnimated` is false) and leaves Obsidian's keymap scope stack
+in order. There is no supported "replace prompt" API to call instead.
+
+### Consequences
+
+- Only one prompt panel exists at a time, so a screenshot or a user action can
+  no longer show two overlapping prompts.
+- Reopening the same modal is a no-op: the host equality check skips it.
+- If a third-party host's `close()` throws, the error is swallowed so the
+  incoming prompt still opens.
+- The status bar item is created once and hidden by clearing its content and
+  adding `.snapto-status-hidden` with higher specificity than native
+  `.status-bar-item`; when visible it is capped at `100vw - --size-4-8` with an
+  ellipsised label and a right margin, so it cannot overflow the window edge.

@@ -67,7 +67,7 @@ Nothing has to be built or uploaded by hand.
 | `SurfaceBinder.test.ts` | One context per host, reuse, closed-surface replacement, disabled scene |
 | `ModifierTracker.test.ts` | One listener per document, body class on keydown/keyup, multi-window cleanup |
 | `ShortcutManager.test.ts` | Registration per number, index mapping, fall-through, re-registration |
-| `HostPatcher.test.ts` | Notification, prototype restore, no stacking, failing handler isolation |
+| `HostPatcher.test.ts` | Notification, before-open hook ordering, prototype restore, no stacking, failing handler isolation |
 | `SearchContextManager.test.ts` | Active selection, pruning, listeners |
 | `Debounce.test.ts` | Stale generations dropped |
 

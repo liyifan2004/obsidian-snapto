@@ -70,6 +70,7 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     this.updateStatusBar();
 
     this.patcher.install({
+      beforeModalOpen: (modal) => this.closeOtherPromptModals(modal),
       onModalOpen: (modal) => this.binder.bind(modal, () => attachSuggestModal(modal)),
       onSuggestOpen: (host) => this.binder.bind(host, () => attachPopoverSuggest(host)),
     });
@@ -331,12 +332,48 @@ export default class SnapToPlugin extends Plugin implements SettingsHost {
     });
   }
 
+  /**
+   * Close any already-open prompt panel before a new SuggestModal opens.
+   *
+   * Obsidian allows two prompt modals to be stacked when commands are run
+   * programmatically; two panels overlap and the upper panel clips the list
+   * underneath. SnapTo keeps one prompt panel at a time. Popover suggestions
+   * (editor completion, input fields) are not prompt panels and stay untouched.
+   */
+  private closeOtherPromptModals(incoming: unknown): void {
+    const incomingModalEl = (incoming as { modalEl?: unknown }).modalEl;
+    const incomingDoc =
+      incomingModalEl && typeof incomingModalEl === "object" && "ownerDocument" in incomingModalEl
+        ? (incomingModalEl as HTMLElement).ownerDocument
+        : activeDocument;
+    for (const context of this.contexts.all()) {
+      if (context.host === incoming) continue;
+      if (!context.isAlive()) continue;
+      if (context.containerEl.ownerDocument !== incomingDoc) continue;
+      if (!context.containerEl.closest(".prompt")) continue;
+      const host = context.host as { close?: unknown };
+      if (typeof host.close !== "function") continue;
+      try {
+        (host.close as () => void).call(context.host);
+      } catch {
+        // A host that fails to close must not stop the incoming modal.
+      }
+    }
+  }
+
   private updateStatusBar(): void {
     const el = this.statusBarEl;
     if (!el) return;
     const visible = this.settings.showSignals && !this.settings.autoMatchEnabled;
     el.toggleClass("snapto-status-hidden", !visible);
-    el.setText(t("statusAutoMatchOff"));
+    // Clearing the text as well lets the host's own `:empty` rule hide the
+    // item even if a theme outranks our class; an empty item cannot overflow.
+    el.empty();
+    if (!visible) {
+      el.removeAttribute("aria-label");
+      return;
+    }
+    el.createSpan({ cls: "snapto-status-label", text: t("statusAutoMatchOff") });
     el.setAttribute("aria-label", t("statusAutoMatchOff"));
   }
 

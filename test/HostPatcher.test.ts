@@ -26,6 +26,21 @@ describe("HostPatcher", () => {
     expect(callbacks.onModalOpen).toHaveBeenCalledWith(modal);
   });
 
+  it("runs the before-open hook before the original method and on-open after it", () => {
+    const events: string[] = [];
+    patcher = new HostPatcher();
+    patcher.install({
+      beforeModalOpen: (modal) => events.push(`before:${(modal as SuggestModal).openCount}`),
+      onModalOpen: (modal) => events.push(`after:${(modal as SuggestModal).openCount}`),
+      onSuggestOpen: vi.fn(),
+    });
+
+    const modal = new SuggestModal();
+    modal.open();
+
+    expect(events).toEqual(["before:0", "after:1"]);
+  });
+
   it("notifies on popover open", () => {
     const callbacks = handlers();
     patcher = new HostPatcher();

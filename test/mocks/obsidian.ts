@@ -81,6 +81,7 @@ export class Plugin {
 export class Modal {
   openCount = 0;
   closeCount = 0;
+  modalEl?: HTMLElement;
 
   open(): void {
     this.openCount += 1;
@@ -88,6 +89,9 @@ export class Modal {
 
   close(): void {
     this.closeCount += 1;
+    // Real Obsidian detaches the modal container synchronously on desktop.
+    const root = this.modalEl?.closest(".modal-container");
+    root?.remove();
   }
 }
 

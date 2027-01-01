@@ -113,6 +113,16 @@ reach the same action through `ShortcutManager` on the host's keymap scope.
 State-changing commands and the reset action use `showUndoNotice`: the action
 applies immediately and a Notice offers Undo, instead of a confirmation dialog.
 
+## One prompt panel at a time
+
+`HostPatcher` runs `beforeModalOpen` before the original `SuggestModal.open`.
+`main.closeOtherPromptModals` closes any other live context in the same
+document whose container sits inside `.prompt` (decision 0029). Obsidian lets
+two prompt modals stack when commands are run programmatically; closing the
+old one first means the upper panel never clips the lower list. Popover
+suggestions do not live in `.prompt` and are left alone; the close is scoped
+to the incoming modal's document so popout windows stay independent.
+
 ## Visible signals
 
 `showSignals` (default on) gates every passive attribution:
